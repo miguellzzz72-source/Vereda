@@ -670,11 +670,57 @@ dependencies = [
 ]
 
 [[package]]
+name = "vereda-orchestrator"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "thiserror",
+ "vereda-domain",
+ "vereda-platform",
+ "vereda-policy",
+ "vereda-stream",
+ "vereda-tools",
+]
+
+[[package]]
 name = "vereda-platform"
 version = "0.1.0"
 dependencies = [
  "thiserror",
  "vereda-domain",
+]
+
+[[package]]
+name = "vereda-policy"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "vereda-domain",
+]
+
+[[package]]
+name = "vereda-stream"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "serde_json",
+ "thiserror",
+ "vereda-domain",
+]
+
+[[package]]
+name = "vereda-tools"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "vereda-domain",
+ "vereda-platform",
 ]
 
 [[package]]

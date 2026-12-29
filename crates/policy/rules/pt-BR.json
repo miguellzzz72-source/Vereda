@@ -1,0 +1,93 @@
+{
+  "labels": [
+    {
+      "id": "pt.enviar",
+      "tier": "consequential",
+      "phrases": [
+        "enviar", "envie", "reenviar", "mandar", "mande", "encaminhar", "submeter",
+        "convidar", "compartilhar"
+      ]
+    },
+    {
+      "id": "pt.publicar",
+      "tier": "consequential",
+      "phrases": [
+        "publicar", "publique", "postar", "poste", "tuitar", "twittar", "repostar", "retuitar",
+        "divulgar", "transmitir ao vivo"
+      ]
+    },
+    {
+      "id": "pt.responder",
+      "tier": "consequential",
+      "position": "start",
+      "phrases": ["responder", "comentar"]
+    },
+    {
+      "id": "pt.pagar",
+      "tier": "consequential",
+      "phrases": [
+        "pagar", "pague", "comprar", "compre", "finalizar", "concluir compra", "concluir pedido",
+        "fazer pedido", "pedir agora", "encomendar", "assinar", "assine", "doar", "transferir",
+        "transferência", "fazer pix", "enviar pix", "sacar", "depositar", "investir", "vender",
+        "apostar", "reservar", "contratar", "renovar", "alugar"
+      ]
+    },
+    {
+      "id": "pt.apagar",
+      "tier": "consequential",
+      "phrases": [
+        "excluir", "exclua", "apagar", "apague", "deletar", "delete", "remover", "remova",
+        "eliminar", "descartar", "descarte", "limpar", "esvaziar", "lixeira", "formatar",
+        "desinstalar", "redefinir", "zerar", "restaurar padrões", "não salvar", "sem salvar",
+        "substituir", "sobrescrever", "sobrepor", "reverter", "arquivar tudo"
+      ]
+    },
+    {
+      "id": "pt.confirmar",
+      "tier": "consequential",
+      "phrases": [
+        "confirmar", "confirmo", "confirme", "aceitar", "aceito", "aceite", "concordar",
+        "concordo", "autorizar", "permitir", "conceder", "aprovar", "rejeitar", "recusar",
+        "prosseguir mesmo assim", "continuar mesmo assim"
+      ]
+    },
+    {
+      "id": "pt.sim",
+      "tier": "consequential",
+      "position": "whole",
+      "phrases": ["sim", "sim para todos", "ok", "aplicar", "concluir", "concluído"]
+    },
+    {
+      "id": "pt.conta",
+      "tier": "consequential",
+      "phrases": [
+        "sair da conta", "encerrar conta", "encerrar sessão", "desconectar", "desativar",
+        "revogar", "cancelar assinatura", "cancelar pedido", "cancelar conta",
+        "cancelar inscrição", "cancelar plano", "cancelar reserva", "bloquear", "denunciar",
+        "deixar de seguir"
+      ]
+    },
+    {
+      "id": "pt.sistema",
+      "tier": "consequential",
+      "phrases": [
+        "desligar", "reiniciar", "instalar", "executar", "rodar", "finalizar tarefa",
+        "encerrar processo", "ligar para", "implantar"
+      ]
+    },
+    {
+      "id": "pt.fechar",
+      "tier": "consequential",
+      "position": "start",
+      "phrases": ["fechar", "encerrar", "sair"]
+    }
+  ],
+  "paste_labels": ["colar"],
+  "submit_exempt_fields": [
+    "pesquisar", "pesquisa", "buscar", "busca", "procurar", "localizar", "localizar na página",
+    "caixa de pesquisa", "barra de endereço", "barra de endereços",
+    "barra de endereço e de pesquisa", "barra de endereço e pesquisa",
+    "digite aqui para pesquisar", "pesquisar no google", "pesquisar na web",
+    "pesquise no google ou digite um url"
+  ]
+}

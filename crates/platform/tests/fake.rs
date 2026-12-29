@@ -8,8 +8,8 @@ use common::*;
 use vereda_domain::{ElementAction, ElementHandle, Hotkey, SecretId, SecretStore, SecretString};
 use vereda_platform::fake::{FakeCall, MemorySecretStore};
 use vereda_platform::{
-    Accessibility, CaptureTarget, Clipboard, HeldKey, InputAction, InputSynth, MouseButton,
-    Permission, PlatformError, Screen, TypedText, WindowManager,
+    Accessibility, CaptureTarget, Clipboard, ClipboardContent, HeldKey, InputAction, InputSynth,
+    MouseButton, Permission, PlatformError, Screen, TypedText, WindowManager,
 };
 
 fn click(number: u32) -> InputAction {
@@ -124,8 +124,8 @@ fn typed_and_copied_text_stay_out_of_debug_output() {
     let shown = format!("{:?}", desktop.calls());
     assert!(!shown.contains("privado"), "{shown}");
     assert_eq!(
-        desktop.read_text().unwrap().as_deref(),
-        Some("outro-privado")
+        desktop.read_clipboard().unwrap(),
+        ClipboardContent::Text("outro-privado".into())
     );
 }
 

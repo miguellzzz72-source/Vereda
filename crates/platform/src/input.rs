@@ -58,7 +58,8 @@ impl InputAction {
         matches!(self, Self::KeyUp(_) | Self::ButtonUp { .. })
     }
 
-    pub(crate) fn points(&self) -> Vec<Point> {
+    /// Os pontos da tela que a ação toca.
+    pub fn points(&self) -> Vec<Point> {
         match self {
             Self::MovePointer { to } => vec![*to],
             Self::Click { at, .. }
@@ -67,6 +68,43 @@ impl InputAction {
             | Self::ButtonUp { at, .. } => vec![*at],
             Self::Drag { from, to, .. } => vec![*from, *to],
             Self::TypeText(_) | Self::Press(_) | Self::KeyDown(_) | Self::KeyUp(_) => Vec::new(),
+        }
+    }
+
+    /// Onde a ação pode soltar ou colar conteúdo com o ponteiro.
+    pub(crate) fn drops_at(&self) -> Option<Point> {
+        match self {
+            Self::Drag { to, .. } => Some(*to),
+            // No Linux, o botão do meio cola o texto selecionado.
+            Self::Click { at, button, .. } | Self::ButtonDown { at, button }
+                if *button == MouseButton::Middle =>
+            {
+                Some(*at)
+            }
+            _ => None,
+        }
+    }
+
+    /// Texto com Tab, Escape e outros: mudaria o foco no meio da digitação.
+    pub(crate) fn has_control_character(&self) -> bool {
+        let refused = |c: char| c.is_control() && c != '\n';
+        matches!(self, Self::TypeText(text) if text.as_str().contains(refused))
+    }
+
+    /// Digitar ou colar sem saber em que campo. Teclas de jogo e de navegação
+    /// passam, porque muitos apps não informam o foco.
+    pub(crate) fn needs_known_focus(&self) -> bool {
+        match self {
+            Self::TypeText(_) => true,
+            Self::Press(hotkey) => {
+                let held = hotkey.modifiers();
+                match hotkey.key() {
+                    Key::Char('v') => held.ctrl || held.meta,
+                    Key::Insert => held.shift,
+                    _ => false,
+                }
+            }
+            _ => false,
         }
     }
 
@@ -108,11 +146,22 @@ impl fmt::Debug for Frame {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum LaunchTarget {
     App(String),
     Url(WebUrl),
     Path(PathBuf),
+}
+
+impl fmt::Debug for LaunchTarget {
+    /// Caminho, endereço e nome podem ter dados do usuário.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::App(_) => "App(<oculto>)",
+            Self::Url(_) => "Url(<oculto>)",
+            Self::Path(_) => "Path(<oculto>)",
+        })
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

@@ -55,12 +55,20 @@ impl Exclusions {
     }
 }
 
+/// Terminações que não mudam qual app o nome indica.
+const SUFFIXES: &[&str] = &[".exe", ".app", ".lnk", ".url", ".desktop", ".appimage"];
+
 fn normalize(process_name: &str) -> String {
     let lower = process_name.trim().to_lowercase();
-    let stem = lower
-        .strip_suffix(".exe")
-        .or_else(|| lower.strip_suffix(".app"))
-        .unwrap_or(&lower);
+    // O Windows aceita `app.exe::$DATA` e ignora ponto e espaço no fim.
+    let mut stem = lower.split("::").next().unwrap_or(&lower);
+    loop {
+        stem = stem.trim_end_matches(['.', ' ']);
+        match SUFFIXES.iter().find_map(|s| stem.strip_suffix(s)) {
+            Some(shorter) => stem = shorter,
+            None => break,
+        }
+    }
     stem.chars()
         .filter(|c| !matches!(c, ' ' | '-' | '_'))
         .collect()

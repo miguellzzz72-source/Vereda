@@ -1,6 +1,6 @@
 //! Retrato da interface: janelas, elementos e sua forma compacta para o modelo.
 
-use std::fmt::Write;
+use std::fmt::{self, Write};
 
 use crate::ids::{ElementId, SnapshotGeneration, WindowId};
 use crate::secret::TypedText;
@@ -127,7 +127,7 @@ pub struct ElementState {
     pub checked: Option<bool>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct UiNode {
     pub id: ElementId,
     pub role: Role,
@@ -136,6 +136,24 @@ pub struct UiNode {
     pub bounds: Rect,
     pub state: ElementState,
     pub capabilities: Vec<Capability>,
+}
+
+impl fmt::Debug for UiNode {
+    /// Nome e valor vêm da tela e podem ser privados: só o tamanho aparece.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("UiNode")
+            .field("id", &self.id)
+            .field("role", &self.role)
+            .field("name_chars", &self.name.chars().count())
+            .field(
+                "value_chars",
+                &self.value.as_ref().map(|v| v.chars().count()),
+            )
+            .field("bounds", &self.bounds)
+            .field("state", &self.state)
+            .field("capabilities", &self.capabilities)
+            .finish()
+    }
 }
 
 /// Identidade verificável de uma janela: o handle sozinho pode ser reutilizado.
@@ -153,12 +171,23 @@ impl WindowIdentity {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct WindowInfo {
     pub identity: WindowIdentity,
     pub title: String,
     pub bounds: Rect,
     pub minimized: bool,
+}
+
+impl fmt::Debug for WindowInfo {
+    /// O título pode ter texto do usuário.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("WindowInfo")
+            .field("identity", &self.identity)
+            .field("bounds", &self.bounds)
+            .field("minimized", &self.minimized)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Referência a um elemento de um retrato específico.

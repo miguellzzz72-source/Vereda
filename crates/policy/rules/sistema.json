@@ -1,0 +1,82 @@
+{
+  "hotkeys": [
+    {
+      "id": "tecla.apagar",
+      "tier": "consequential",
+      "unless_editing": true,
+      "keys": [
+        "delete", "shift+delete", "ctrl+delete", "alt+delete", "meta+delete", "backspace",
+        "shift+backspace", "ctrl+backspace", "meta+backspace", "ctrl+d", "meta+d", "shift+3"
+      ]
+    },
+    {
+      "id": "tecla.apagar_sempre",
+      "tier": "consequential",
+      "keys": [
+        "ctrl+shift+delete", "meta+shift+backspace", "meta+alt+shift+backspace",
+        "ctrl+alt+delete"
+      ]
+    },
+    {
+      "id": "tecla.fechar",
+      "tier": "consequential",
+      "keys": [
+        "alt+f4", "ctrl+f4", "ctrl+w", "ctrl+shift+w", "ctrl+q", "ctrl+shift+q", "meta+w",
+        "meta+shift+w", "meta+alt+w", "meta+q", "meta+alt+q", "meta+shift+q",
+        "meta+alt+shift+q", "meta+alt+escape"
+      ]
+    },
+    {
+      "id": "tecla.enviar",
+      "tier": "consequential",
+      "keys": ["alt+s", "meta+shift+d", "ctrl+shift+enter"]
+    },
+    {
+      "id": "tecla.colar_no_terminal",
+      "tier": "consequential",
+      "apps": [
+        "cmd", "powershell", "pwsh", "conhost", "openconsole", "windowsterminal", "wt", "bash",
+        "mintty", "putty", "alacritty", "wezterm-gui", "kitty", "konsole", "xterm",
+        "gnome-terminal-server", "terminal", "iterm2", "tabby", "hyper"
+      ],
+      "keys": [
+        "ctrl+v", "ctrl+shift+v", "shift+insert", "meta+v", "ctrl+j", "ctrl+m", "ctrl+c"
+      ]
+    }
+  ],
+  "paste_keys": [
+    "ctrl+v", "ctrl+shift+v", "ctrl+alt+v", "shift+insert", "meta+v", "meta+shift+v",
+    "meta+alt+shift+v"
+  ],
+  "local_host_suffixes": [
+    "localhost", "local", "localdomain", "lan", "internal", "intranet", "home", "corp",
+    "home.arpa", "test", "invalid"
+  ],
+  "search_pages": [
+    "www.google.com/search", "www.google.com.br/search", "www.bing.com/search",
+    "duckduckgo.com/", "search.brave.com/search", "www.youtube.com/results",
+    "www.youtube.com/watch"
+  ],
+  "sensitive_names": [
+    ".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".config", ".password-store",
+    ".netrc", "_netrc", ".git-credentials", ".npmrc", ".pypirc", ".pgpass", ".env",
+    ".mozilla", ".thunderbird", ".electrum", ".bitcoin", ".bash_history", ".zsh_history",
+    "appdata", "application support", "keychains", "keyrings", "user data", "profiles",
+    "credentials", "credenciais", "senhas", "passwords", "secrets", "vault", "wallet",
+    "wallets", "login data", "cookies", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519",
+    "ntds.dit", "sam", "shadow"
+  ],
+  "sensitive_extensions": [
+    "pem", "key", "ppk", "pfx", "p12", "p8", "jks", "keystore", "kdb", "kdbx", "ovpn", "rdp",
+    "asc", "gpg", "wallet", "env", "agilekeychain", "opvault", "keychain", "keychain-db"
+  ],
+  "submit_exempt_apps": ["notepad", "wordpad", "winword", "textedit"],
+  "executable_extensions": [
+    "exe", "com", "bat", "cmd", "ps1", "psm1", "vbs", "vbe", "js", "jse", "wsf", "wsh", "hta",
+    "msi", "msp", "msix", "appx", "appinstaller", "scr", "pif", "cpl", "msc", "reg", "lnk",
+    "url", "scf", "inf", "jar", "py", "pyw", "sh", "command", "tool", "app", "dmg", "pkg",
+    "applescript", "scpt", "workflow", "desktop", "appimage", "run", "deb", "rpm", "iso",
+    "vhd", "vhdx", "chm", "application", "gadget", "settingcontent-ms", "library-ms",
+    "search-ms", "docm", "xlsm", "pptm", "xll", "one"
+  ]
+}

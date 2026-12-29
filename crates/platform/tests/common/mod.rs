@@ -1,7 +1,7 @@
 //! Área de trabalho falsa usada pelos testes: um editor, um formulário de login
 //! e um gerenciador de senhas.
 
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, dead_code)]
 
 use vereda_domain::{
     Capability, ElementId, ElementState, Point, Rect, Role, UiNode, WindowId, WindowIdentity,

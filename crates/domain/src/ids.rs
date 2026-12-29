@@ -69,3 +69,11 @@ pub struct ActionKey {
     pub revision: PlanRevision,
     pub seq: u64,
 }
+
+/// Muda a cada cancelamento. Ação de uma geração antiga nunca é executada.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct CancelGeneration(pub u64);
+
+/// Muda quando o usuário corrige ou redireciona o pedido.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct IntentGeneration(pub u64);

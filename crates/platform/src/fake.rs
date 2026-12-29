@@ -3,33 +3,62 @@
 //! Clones compartilham o mesmo estado: o teste guarda um e entrega o outro.
 
 use std::collections::{HashMap, HashSet};
+use std::fmt;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use vereda_domain::{
-    Capability, ElementAction, ElementHandle, Point, SecretId, SecretStore, SecretStoreError,
+    Capability, ElementAction, ElementHandle, Point, Rect, SecretId, SecretStore, SecretStoreError,
     SecretString, SnapshotGeneration, TypedText, UiNode, UiSnapshot, WindowId, WindowIdentity,
     WindowInfo,
 };
 
+use crate::desktop::{BrowserTab, ClipboardContent, FileEntry, WindowOp};
 use crate::error::PlatformError;
 use crate::input::{
     CaptureTarget, Frame, HeldKey, InputAction, LaunchTarget, MouseButton, Permission,
     PermissionReport,
 };
 use crate::traits::{
-    Accessibility, Clipboard, InputSynth, Launcher, Permissions, Screen, WindowManager,
+    Accessibility, Clipboard, Files, InputSynth, Launcher, Permissions, Screen, Tabs, WindowManager,
 };
 
 /// Tudo o que foi efetivamente pedido ao sistema.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum FakeCall {
     Input(InputAction),
     Invoke(ElementHandle, ElementAction),
     Focus(WindowId),
     Capture(CaptureTarget),
     ClipboardWrite(TypedText),
+    ClipboardFiles(Vec<PathBuf>),
+    Control(WindowId, WindowOp),
+    FocusTab(u64),
     Launch(LaunchTarget),
     ReleaseAll,
+}
+
+impl fmt::Debug for FakeCall {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Input(action) => f.debug_tuple("Input").field(action).finish(),
+            Self::Invoke(target, action) => {
+                let mut tuple = f.debug_tuple("Invoke");
+                tuple.field(target).field(action).finish()
+            }
+            Self::Focus(window) => f.debug_tuple("Focus").field(window).finish(),
+            Self::Capture(target) => f.debug_tuple("Capture").field(target).finish(),
+            Self::ClipboardWrite(text) => f.debug_tuple("ClipboardWrite").field(text).finish(),
+            // Os caminhos podem ser privados.
+            Self::ClipboardFiles(paths) => {
+                write!(f, "ClipboardFiles(<{} caminhos>)", paths.len())
+            }
+            Self::Control(window, op) => f.debug_tuple("Control").field(window).field(op).finish(),
+            Self::FocusTab(id) => f.debug_tuple("FocusTab").field(id).finish(),
+            Self::Launch(target) => f.debug_tuple("Launch").field(target).finish(),
+            Self::ReleaseAll => f.write_str("ReleaseAll"),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -45,11 +74,23 @@ struct FakeWindow {
     nodes: Vec<UiNode>,
 }
 
+#[derive(Default)]
+struct Folders(HashMap<PathBuf, Vec<FileEntry>>);
+
+impl fmt::Debug for Folders {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Folders(<{} pastas>)", self.0.len())
+    }
+}
+
 #[derive(Debug, Default)]
 struct State {
     windows: Vec<FakeWindow>,
     foreground: Option<WindowId>,
-    clipboard: Option<String>,
+    topmost: Option<WindowId>,
+    clipboard: Option<ClipboardContent>,
+    tabs: Vec<BrowserTab>,
+    files: Folders,
     calls: Vec<FakeCall>,
     held: HashSet<Held>,
     revoked: HashSet<Permission>,
@@ -75,9 +116,18 @@ impl State {
         self.window(id).ok()
     }
 
+    /// Quem está por cima: a janela fixada no topo, a da frente e depois as outras.
+    fn top_at(&self, at: Point) -> Option<&WindowInfo> {
+        let order = [self.topmost, self.foreground].into_iter().flatten();
+        let first = order.filter_map(|id| self.windows.iter().find(|w| w.info.identity.id == id));
+        first
+            .chain(&self.windows)
+            .map(|w| &w.info)
+            .find(|info| !info.minimized && info.bounds.contains(at))
+    }
+
     fn click(&mut self, at: Point) {
-        let hit = self.windows.iter().find(|w| w.info.bounds.contains(at));
-        let Some(id) = hit.map(|w| w.info.identity.id) else {
+        let Some(id) = self.top_at(at).map(|w| w.identity.id) else {
             return;
         };
         self.foreground = Some(id);
@@ -128,9 +178,20 @@ impl State {
     }
 }
 
-#[derive(Debug, Clone, Default)]
+type Hook = dyn Fn(&FakeDesktop, &FakeCall) -> Result<(), PlatformError> + Send + Sync;
+
+#[derive(Clone, Default)]
 pub struct FakeDesktop {
     state: Arc<Mutex<State>>,
+    hook: Arc<Mutex<Option<Box<Hook>>>>,
+}
+
+impl fmt::Debug for FakeDesktop {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FakeDesktop")
+            .field("state", &*self.lock())
+            .finish_non_exhaustive()
+    }
 }
 
 impl FakeDesktop {
@@ -153,6 +214,23 @@ impl FakeDesktop {
         self
     }
 
+    #[must_use]
+    pub fn with_tab(self, tab: BrowserTab) -> Self {
+        self.lock().tabs.push(tab);
+        self
+    }
+
+    #[must_use]
+    pub fn with_files(self, folder: impl Into<PathBuf>, entries: Vec<FileEntry>) -> Self {
+        self.lock().files.0.insert(folder.into(), entries);
+        self
+    }
+
+    /// Simula um gerenciador de senhas copiando algo marcado como sigiloso.
+    pub fn conceal_clipboard(&self, _secret: &str) {
+        self.lock().clipboard = Some(ClipboardContent::Concealed);
+    }
+
     pub fn calls(&self) -> Vec<FakeCall> {
         self.lock().calls.clone()
     }
@@ -170,6 +248,52 @@ impl FakeDesktop {
         self.lock().foreground = Some(window);
     }
 
+    /// Mantém uma janela por cima das outras sem tomar a frente, como um aviso.
+    pub fn pin_on_top(&self, window: WindowId) {
+        self.lock().topmost = Some(window);
+    }
+
+    /// Simula o usuário movendo ou redimensionando uma janela.
+    pub fn move_window(&self, window: WindowId, bounds: Rect) {
+        if let Ok(window) = self.lock().window(window) {
+            window.info.bounds = bounds;
+        }
+    }
+
+    /// Simula uma mudança na tela que não veio do agente.
+    pub fn edit_nodes(&self, window: WindowId, edit: impl FnOnce(&mut Vec<UiNode>)) {
+        if let Ok(window) = self.lock().window(window) {
+            edit(&mut window.nodes);
+            window.generation.0 += 1;
+        }
+    }
+
+    /// Roda depois de cada pedido já feito ao sistema: simula reações da tela e
+    /// falhas tardias. O que o próprio `hook` pedir não o chama de novo.
+    pub fn after_each(
+        &self,
+        hook: impl Fn(&FakeDesktop, &FakeCall) -> Result<(), PlatformError> + Send + Sync + 'static,
+    ) {
+        *self.hook_slot() = Some(Box::new(hook));
+    }
+
+    fn hook_slot(&self) -> MutexGuard<'_, Option<Box<Hook>>> {
+        self.hook.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn record(
+        &self,
+        mut state: MutexGuard<'_, State>,
+        call: FakeCall,
+    ) -> Result<(), PlatformError> {
+        state.calls.push(call.clone());
+        drop(state);
+        let hook = self.hook_slot().take();
+        let result = hook.as_ref().map_or(Ok(()), |hook| hook(self, &call));
+        *self.hook_slot() = hook;
+        result
+    }
+
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -184,6 +308,10 @@ impl WindowManager for FakeDesktop {
         Ok(self.lock().front().map(|w| w.info.clone()))
     }
 
+    fn window_at(&self, point: Point) -> Result<Option<WindowIdentity>, PlatformError> {
+        Ok(self.lock().top_at(point).map(|w| w.identity.clone()))
+    }
+
     fn focus_window(&self, target: &WindowIdentity) -> Result<(), PlatformError> {
         let mut state = self.lock();
         if !state
@@ -195,8 +323,21 @@ impl WindowManager for FakeDesktop {
             return Err(PlatformError::WindowNotFound);
         }
         state.foreground = Some(target.id);
-        state.calls.push(FakeCall::Focus(target.id));
-        Ok(())
+        self.record(state, FakeCall::Focus(target.id))
+    }
+
+    fn control_window(&self, target: &WindowIdentity, op: WindowOp) -> Result<(), PlatformError> {
+        let mut state = self.lock();
+        let window = state.window(target.id)?;
+        if !window.info.identity.is_same_window(target) {
+            return Err(PlatformError::WindowNotFound);
+        }
+        match op {
+            WindowOp::Minimize => window.info.minimized = true,
+            WindowOp::Maximize | WindowOp::Restore => window.info.minimized = false,
+            WindowOp::Close => state.windows.retain(|w| w.info.identity.id != target.id),
+        }
+        self.record(state, FakeCall::Control(target.id, op))
     }
 }
 
@@ -240,8 +381,7 @@ impl Accessibility for FakeDesktop {
             ElementAction::Press | ElementAction::Select => {}
         }
         window.generation.0 += 1;
-        state.calls.push(FakeCall::Invoke(*target, action.clone()));
-        Ok(())
+        self.record(state, FakeCall::Invoke(*target, action.clone()))
     }
 }
 
@@ -250,23 +390,21 @@ impl InputSynth for FakeDesktop {
         let mut state = self.lock();
         state.require(Permission::Input)?;
         state.apply(action);
-        state.calls.push(FakeCall::Input(action.clone()));
-        Ok(())
+        self.record(state, FakeCall::Input(action.clone()))
     }
 
     fn release_all(&self) -> Result<(), PlatformError> {
         let mut state = self.lock();
         state.held.clear();
-        state.calls.push(FakeCall::ReleaseAll);
-        Ok(())
+        self.record(state, FakeCall::ReleaseAll)
     }
 }
 
 impl Screen for FakeDesktop {
     fn capture(&self, target: CaptureTarget) -> Result<Frame, PlatformError> {
-        let mut state = self.lock();
+        let state = self.lock();
         state.require(Permission::ScreenCapture)?;
-        state.calls.push(FakeCall::Capture(target));
+        self.record(state, FakeCall::Capture(target))?;
         Ok(Frame {
             width: 1,
             height: 1,
@@ -276,22 +414,26 @@ impl Screen for FakeDesktop {
 }
 
 impl Clipboard for FakeDesktop {
-    fn read_text(&self) -> Result<Option<String>, PlatformError> {
-        Ok(self.lock().clipboard.clone())
+    fn read_clipboard(&self) -> Result<ClipboardContent, PlatformError> {
+        let content = self.lock().clipboard.clone();
+        Ok(content.unwrap_or(ClipboardContent::Empty))
     }
 
     fn write_text(&self, text: &str) -> Result<(), PlatformError> {
         let mut state = self.lock();
-        state.clipboard = Some(text.to_owned());
-        state.calls.push(FakeCall::ClipboardWrite(text.into()));
-        Ok(())
+        state.clipboard = Some(ClipboardContent::Text(text.into()));
+        self.record(state, FakeCall::ClipboardWrite(text.into()))
+    }
+
+    fn write_files(&self, paths: &[PathBuf]) -> Result<(), PlatformError> {
+        let call = FakeCall::ClipboardFiles(paths.to_vec());
+        self.record(self.lock(), call)
     }
 }
 
 impl Launcher for FakeDesktop {
     fn launch(&self, target: &LaunchTarget) -> Result<(), PlatformError> {
-        self.lock().calls.push(FakeCall::Launch(target.clone()));
-        Ok(())
+        self.record(self.lock(), FakeCall::Launch(target.clone()))
     }
 }
 
@@ -305,6 +447,51 @@ impl Permissions for FakeDesktop {
             input: granted(Permission::Input),
             microphone: granted(Permission::Microphone),
         }
+    }
+}
+
+impl Files for FakeDesktop {
+    fn list_files(
+        &self,
+        folder: &Path,
+        query: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<FileEntry>, PlatformError> {
+        let state = self.lock();
+        let entries = state
+            .files
+            .0
+            .get(folder)
+            .ok_or(PlatformError::PathNotFound)?;
+        let wanted = query.map(str::to_lowercase);
+        let matches = |entry: &&FileEntry| {
+            let name = entry.path.file_name().map(|n| n.to_string_lossy());
+            let name = name.unwrap_or_default().to_lowercase();
+            wanted.as_ref().is_none_or(|q| name.contains(q))
+        };
+        Ok(entries
+            .iter()
+            .filter(matches)
+            .take(limit)
+            .cloned()
+            .collect())
+    }
+}
+
+impl Tabs for FakeDesktop {
+    fn list_tabs(&self) -> Result<Vec<BrowserTab>, PlatformError> {
+        Ok(self.lock().tabs.clone())
+    }
+
+    fn focus_tab(&self, id: u64) -> Result<(), PlatformError> {
+        let mut state = self.lock();
+        if !state.tabs.iter().any(|t| t.id == id) {
+            return Err(PlatformError::TabNotFound);
+        }
+        for tab in &mut state.tabs {
+            tab.active = tab.id == id;
+        }
+        self.record(state, FakeCall::FocusTab(id))
     }
 }
 

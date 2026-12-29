@@ -20,6 +20,10 @@ proptest = "1"
 vereda-domain = { path = "crates/domain" }
 vereda-config = { path = "crates/config" }
 vereda-platform = { path = "crates/platform" }
+vereda-policy = { path = "crates/policy" }
+vereda-stream = { path = "crates/stream" }
+vereda-orchestrator = { path = "crates/orchestrator" }
+vereda-tools = { path = "crates/tools" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
