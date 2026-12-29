@@ -2,17 +2,21 @@
 
 use std::fmt;
 
-use vereda_domain::{ActionKey, Role, ToolName, WindowIdentity};
-use vereda_policy::{ActionArgs, ActionFingerprint, ConsentSerial, VerifiedTarget};
+use vereda_domain::{ActionKey, RiskTier, Role, ToolName, WindowIdentity};
+use vereda_policy::{ActionArgs, ActionFingerprint, VerifiedTarget};
 
 use super::facts::is_addressed_by_element;
 use super::refusal::Rejection;
 use super::request::{ActionRequest, StepOrigin};
 
+/// Passos aceitos por revisão do plano. Uma resposta sã fica muito abaixo.
+pub const MAX_STEPS: usize = 1_000;
+
 #[derive(Debug)]
 struct Step {
     key: ActionKey,
     fingerprint: ActionFingerprint,
+    hint: Option<RiskTier>,
     origin: StepOrigin,
     /// A resposta final já repetiu este passo.
     confirmed: bool,
@@ -41,7 +45,8 @@ impl StepLog {
         };
         let is_final = request.origin == StepOrigin::FinalResponse;
         if let Some(step) = self.0.iter_mut().find(|step| step.key == request.key) {
-            if step.fingerprint != fingerprint {
+            // Sem a dica de antes, uma ação que pediu consentimento passaria direto.
+            if step.fingerprint != fingerprint || step.hint > request.hint {
                 return Err(Rejection::KeyConflict);
             }
             if let Some(original) = step.echo_of {
@@ -49,6 +54,9 @@ impl StepLog {
             }
             step.confirmed |= is_final;
             return Ok(());
+        }
+        if self.0.len() >= MAX_STEPS {
+            return Err(Rejection::TooManySteps);
         }
         let original = self.0.iter_mut().find(|step| {
             is_final
@@ -63,6 +71,7 @@ impl StepLog {
         self.0.push(Step {
             key: request.key,
             fingerprint,
+            hint: request.hint,
             origin: request.origin,
             confirmed: is_final,
             echo_of,
@@ -95,8 +104,6 @@ struct Entry {
     tool: ToolName,
     args: ActionArgs,
     subject: Subject,
-    /// Pedidos de consentimento abertos até aqui não valem para repetir a ação.
-    until: ConsentSerial,
 }
 
 /// Ações consequentes que chegaram, ou podem ter chegado, ao sistema.
@@ -107,37 +114,29 @@ pub(super) struct Journal(Vec<Entry>);
 impl Journal {
     /// Registrada já ao efetivar e nunca retirada: "não enviada" pode vir de um
     /// erro no meio, e perguntar de novo custa menos que enviar duas vezes.
-    pub(super) fn record(
-        &mut self,
-        request: &ActionRequest,
-        target: &VerifiedTarget,
-        until: ConsentSerial,
-    ) {
-        self.0.push(Entry {
-            key: request.key,
-            tool: request.tool,
-            args: request.args.clone(),
-            subject: Subject::of(target),
-            until,
-        });
+    pub(super) fn record(&mut self, request: &ActionRequest, target: &VerifiedTarget) {
+        // A repetição não ocupa mais memória: basta uma entrada para reconhecê-la.
+        if !self.repeats(request, target) {
+            self.0.push(Entry {
+                key: request.key,
+                tool: request.tool,
+                args: request.args.clone(),
+                subject: Subject::of(target),
+            });
+        }
     }
 
-    /// Se a ação repete uma entregue, até que pedido as autorizações são velhas.
-    pub(super) fn last_delivery(
-        &self,
-        request: &ActionRequest,
-        target: &VerifiedTarget,
-    ) -> Option<ConsentSerial> {
+    /// A ação repete uma já entregue.
+    pub(super) fn repeats(&self, request: &ActionRequest, target: &VerifiedTarget) -> bool {
         let subject = Subject::of(target);
-        let repeats = |entry: &&Entry| {
+        self.0.iter().any(|entry| {
             entry.tool == request.tool
                 && if is_addressed_by_element(request.tool) {
                     entry.subject == subject
                 } else {
                     entry.args == request.args
                 }
-        };
-        self.0.iter().filter(repeats).map(|entry| entry.until).max()
+        })
     }
 }
 

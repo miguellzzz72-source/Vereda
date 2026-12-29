@@ -3,3 +3,5 @@
 *.bak
 .claude-flow/
 .swarm/
+.tmp/
+proptest-regressions/

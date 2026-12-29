@@ -8,7 +8,7 @@ use super::request::ProviderReadiness;
 /// Resposta negativa do gate.
 #[derive(Debug, thiserror::Error)]
 pub enum Refusal {
-    /// Definitiva para este pedido.
+    /// Definitiva para este pedido, salvo se [`Refusal::is_passing`].
     #[error("ação recusada: {0}")]
     Rejected(#[from] Rejection),
     /// O mesmo pedido pode ser avaliado de novo quando a condição mudar.
@@ -17,6 +17,38 @@ pub enum Refusal {
     /// Mostre o pedido ao usuário e avalie de novo com a autorização.
     #[error("a ação precisa da autorização do usuário")]
     NeedsConsent(Box<ConsentNeeded>),
+}
+
+impl Refusal {
+    /// O motivo passa sozinho ou ao observar a tela de novo: o mesmo passo pode ser
+    /// reavaliado sem consultar o modelo. Se havia uma autorização, o gate a guardou.
+    pub fn is_passing(&self) -> bool {
+        match self {
+            Self::Hold(_) => true,
+            Self::Rejected(Rejection::Target(mismatch)) => match mismatch {
+                TargetMismatch::NoObservation
+                | TargetMismatch::StaleGeneration
+                | TargetMismatch::UnknownGeneration
+                | TargetMismatch::WindowMoved
+                | TargetMismatch::NotForeground
+                | TargetMismatch::Minimized
+                | TargetMismatch::FocusMoved => true,
+                TargetMismatch::WindowGone
+                | TargetMismatch::WindowChanged
+                | TargetMismatch::OutsideWindow
+                | TargetMismatch::ElementNotFound
+                | TargetMismatch::AmbiguousElement => false,
+            },
+            Self::Rejected(_) | Self::NeedsConsent(_) => false,
+        }
+    }
+
+    pub(super) fn is_about_consent(&self) -> bool {
+        matches!(
+            self,
+            Self::Rejected(Rejection::Authorization(_) | Rejection::AuthorizationExpired)
+        )
+    }
 }
 
 #[derive(Debug)]
@@ -44,10 +76,13 @@ pub enum Rejection {
     StaleRevision,
     #[error("esta ação já foi efetivada")]
     AlreadyCommitted,
+    /// Ou a mesma ação, reapresentada com uma dica de risco menor.
     #[error("a mesma chave já identifica outra ação")]
     KeyConflict,
     #[error("o passo repete outro que já chegou pela resposta parcial")]
     Echo { original: ActionKey },
+    #[error("a revisão atual do plano já tem passos demais")]
+    TooManySteps,
     #[error("a ferramenta não aceita esse tipo de alvo")]
     WrongTargetKind,
     #[error("os argumentos não têm o formato que a política entende")]
@@ -58,7 +93,7 @@ pub enum Rejection {
     Target(TargetMismatch),
     #[error("autorização não confere: {0}")]
     Authorization(AuthorizationMismatch),
-    #[error("a autorização é anterior a um cancelamento, a uma correção ou à última entrega")]
+    #[error("a autorização é anterior a um cancelamento, a uma correção ou a outra ação")]
     AuthorizationExpired,
     #[error("a permissão é de outro gate")]
     ForeignPermit,

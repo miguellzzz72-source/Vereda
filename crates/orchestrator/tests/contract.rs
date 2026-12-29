@@ -6,7 +6,7 @@
 use std::collections::HashSet;
 
 use vereda_domain::{RawStep, ToolName};
-use vereda_policy::{ActionArgs, CallDetails};
+use vereda_policy::{ActionArgs, ActionContext, CallDetails, classify};
 use vereda_tools::ToolCall;
 
 /// Exemplos com todos os campos opcionais de cada ferramenta.
@@ -80,4 +80,53 @@ fn what_tools_accept_the_policy_can_read() {
         assert!(read.is_ok(), "policy não leu {tool:?} {args}");
     }
     assert_eq!(covered.len(), ToolName::ALL.len(), "falta exemplo");
+}
+
+/// O gate não consulta `ToolCall::escalation`: se a política não subisse o risco
+/// sozinha, bastaria quem chama esquecer de repassar a dica.
+#[test]
+fn a_politica_pergunta_sempre_que_a_ferramenta_pediria() {
+    let root = if cfg!(windows) { "C:/dados" } else { "/dados" };
+    let mut steps = samples();
+    let apps = "cmd|PowerShell 7|Prompt de Comando|Símbolo del sistema|Python 3.12|regsvr32|\
+        rundll32.exe|Node.js|Git Bash|Windows Terminal|Editor do Registro|wsl|sh|iTerm2|\
+        Éditeur du Registre|Registrierungs-Editor|MSBuild|GNOME Terminal|Run";
+    for name in apps.split('|') {
+        steps.push((ToolName::LaunchApp, format!(r#"{{"name":"{name}"}}"#)));
+    }
+    let extensions = "app|appimage|appinstaller|applescript|application|appref-ms|appx|\
+        appxbundle|bash|bat|chm|cmd|com|command|cpl|deb|desktop|diagcab|dmg|docm|dotm|exe|\
+        flatpakref|gadget|hta|img|inf|iso|jar|jnlp|js|jse|library-ms|lnk|mobileconfig|msc|msi|\
+        msix|msixbundle|msp|mst|one|onepkg|pif|pkg|potm|ppam|pptm|ps1|ps1xml|psd1|psm1|py|pyw|\
+        pyz|rdp|reg|rpm|run|scf|scpt|scr|search-ms|searchconnector-ms|settingcontent-ms|sh|\
+        terminal|tool|url|vbe|vbs|vhd|vhdx|workflow|wsf|wsh|xlam|xll|xlsm|xltm|zsh";
+    for extension in extensions.split('|') {
+        let args = format!(r#"{{"path":"{root}/a.{extension}"}}"#);
+        steps.push((ToolName::OpenPath, args));
+    }
+    for text in ["a\\nb", "a\\u2028b"] {
+        steps.push((ToolName::TypeText, format!(r#"{{"text":"{text}"}}"#)));
+        let paste = format!(r#"{{"text":"{text}","paste":true}}"#);
+        steps.push((ToolName::WriteClipboard, paste));
+    }
+    let mut raised = 0;
+    for (tool, args) in steps {
+        let canonical = ActionArgs::parse(&args).unwrap();
+        let details = CallDetails::read(tool, &canonical).unwrap();
+        let step = RawStep {
+            tool,
+            args: canonical.canonical().to_owned(),
+        };
+        let wanted = ToolCall::parse(&step).unwrap().escalation();
+        raised += usize::from(wanted.is_some());
+        let tier = classify(&ActionContext {
+            details: Some(&details),
+            ..ActionContext::new(tool)
+        });
+        assert!(
+            wanted.is_none_or(|wanted| tier >= wanted),
+            "{tool:?} {args}"
+        );
+    }
+    assert!(raised > 90, "só {raised} exemplos subiram o risco");
 }

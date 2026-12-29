@@ -2,8 +2,8 @@
 //!
 //! As embutidas ficam em `rules/*.json`. As do usuário usam o mesmo formato e só
 //! se somam a elas. As únicas entradas que evitam uma pergunta são as listas
-//! `submit_exempt_*`, que valem apenas para o Enter simples, e `search_pages`,
-//! que aceitam uma busca no endereço.
+//! `submit_exempt_*` e `address_fields`, que valem apenas para o Enter simples, e
+//! `search_pages`, que aceitam uma busca no endereço.
 
 use serde::Deserialize;
 use vereda_domain::{Hotkey, RiskTier};
@@ -38,6 +38,20 @@ struct RuleFile {
     search_pages: Vec<String>,
     sensitive_names: Vec<String>,
     sensitive_extensions: Vec<String>,
+    /// Barras de endereço: o Enter vale conforme o que está escrito nelas.
+    address_fields: Vec<String>,
+    /// Botões que gravam ou abrem o arquivo citado num campo.
+    save_labels: Vec<String>,
+    /// Nomes de programas em que um texto vira comando.
+    command_apps: Vec<String>,
+    /// Processos em que colar ou dar Enter executa.
+    terminal_apps: Vec<String>,
+    /// Processos em que abrir um item pode executá-lo.
+    file_managers: Vec<String>,
+    /// Processos cujo campo de busca executa comandos.
+    launcher_apps: Vec<String>,
+    /// Partes de um endereço que agem só de abri-lo.
+    action_paths: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -70,6 +84,9 @@ pub(crate) struct HotkeyRule {
     /// Se houver apps, só vale neles ou quando o app é desconhecido.
     #[serde(default)]
     apps: Vec<String>,
+    /// O mesmo que citar em `apps` todos os `terminal_apps`.
+    #[serde(default)]
+    in_terminals: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -85,6 +102,13 @@ struct Tables {
     search_pages: Vec<String>,
     sensitive_names: Vec<String>,
     sensitive_extensions: Vec<String>,
+    address_fields: Vec<Vec<String>>,
+    save_labels: Vec<Vec<String>>,
+    command_apps: Vec<Vec<String>>,
+    terminal_apps: Vec<String>,
+    file_managers: Vec<String>,
+    launcher_apps: Vec<String>,
+    action_paths: Vec<String>,
 }
 
 /// Conjunto de regras em uso.
@@ -124,43 +148,94 @@ impl RuleSet {
             }
             self.0.hotkeys.push(rule);
         }
-        if !file.submit_exempt_fields.is_empty() {
-            let fields = phrases("submit_exempt_fields", &file.submit_exempt_fields)?;
-            self.0.submit_exempt_fields.extend(fields);
-        }
-        if !file.paste_labels.is_empty() {
-            let labels = phrases("paste_labels", &file.paste_labels)?;
-            self.0.paste_labels.extend(labels);
-        }
         self.0.paste_keys.extend(file.paste_keys);
+        let tables = &mut self.0;
         for (rule, texts, table) in [
             (
-                "local_host_suffixes",
-                &file.local_host_suffixes,
-                &mut self.0.local_host_suffixes,
+                "submit_exempt_fields",
+                &file.submit_exempt_fields,
+                &mut tables.submit_exempt_fields,
             ),
-            ("search_pages", &file.search_pages, &mut self.0.search_pages),
+            (
+                "address_fields",
+                &file.address_fields,
+                &mut tables.address_fields,
+            ),
+            ("paste_labels", &file.paste_labels, &mut tables.paste_labels),
+            ("save_labels", &file.save_labels, &mut tables.save_labels),
+            ("command_apps", &file.command_apps, &mut tables.command_apps),
+        ] {
+            if !texts.is_empty() {
+                table.extend(phrases(rule, texts)?);
+            }
+        }
+        let lower: fn(&str) -> String = |text| text.trim().to_lowercase();
+        let extension: fn(&str) -> String =
+            |text| text.trim().trim_start_matches('.').to_lowercase();
+        for (rule, normalize, texts, table) in [
+            (
+                "local_host_suffixes",
+                lower,
+                &file.local_host_suffixes,
+                &mut tables.local_host_suffixes,
+            ),
+            (
+                "search_pages",
+                lower,
+                &file.search_pages,
+                &mut tables.search_pages,
+            ),
+            (
+                "action_paths",
+                lower,
+                &file.action_paths,
+                &mut tables.action_paths,
+            ),
             (
                 "sensitive_names",
+                lower,
                 &file.sensitive_names,
-                &mut self.0.sensitive_names,
+                &mut tables.sensitive_names,
             ),
             (
                 "sensitive_extensions",
+                lower,
                 &file.sensitive_extensions,
-                &mut self.0.sensitive_extensions,
+                &mut tables.sensitive_extensions,
+            ),
+            (
+                "executable_extensions",
+                extension,
+                &file.executable_extensions,
+                &mut tables.executable_extensions,
+            ),
+            (
+                "submit_exempt_apps",
+                app_name,
+                &file.submit_exempt_apps,
+                &mut tables.submit_exempt_apps,
+            ),
+            (
+                "terminal_apps",
+                app_name,
+                &file.terminal_apps,
+                &mut tables.terminal_apps,
+            ),
+            (
+                "file_managers",
+                app_name,
+                &file.file_managers,
+                &mut tables.file_managers,
+            ),
+            (
+                "launcher_apps",
+                app_name,
+                &file.launcher_apps,
+                &mut tables.launcher_apps,
             ),
         ] {
-            table.extend(names(rule, texts, |text| text.trim().to_lowercase())?);
+            table.extend(names(rule, texts, normalize)?);
         }
-        let apps = names("submit_exempt_apps", &file.submit_exempt_apps, app_name)?;
-        self.0.submit_exempt_apps.extend(apps);
-        let extensions = names(
-            "executable_extensions",
-            &file.executable_extensions,
-            |text| text.trim().trim_start_matches('.').to_lowercase(),
-        )?;
-        self.0.executable_extensions.extend(extensions);
         Ok(())
     }
 
@@ -184,8 +259,11 @@ impl RuleSet {
     ) -> impl Iterator<Item = &HotkeyRule> {
         let app = process.map(app_name).filter(|name| !name.is_empty());
         self.0.hotkeys.iter().filter(move |rule| {
-            let app_applies =
-                rule.apps.is_empty() || app.as_ref().is_none_or(|name| rule.apps.contains(name));
+            let app_applies = (rule.apps.is_empty() && !rule.in_terminals)
+                || app.as_ref().is_none_or(|name| {
+                    let terminals = &self.0.terminal_apps;
+                    rule.apps.contains(name) || (rule.in_terminals && terminals.contains(name))
+                });
             rule.keys.contains(&hotkey) && app_applies && !(rule.unless_editing && editing)
         })
     }
@@ -194,7 +272,41 @@ impl RuleSet {
         self.0
             .submit_exempt_fields
             .iter()
-            .any(|name| label.matches(name, Position::Whole))
+            .any(|name| label.is_exactly(name))
+    }
+
+    pub(crate) fn is_address_field(&self, label: &Label) -> bool {
+        let mut fields = self.0.address_fields.iter();
+        fields.any(|name| label.is_exactly(name))
+    }
+
+    pub(crate) fn is_save_label(&self, label: &Label) -> bool {
+        let mut labels = self.0.save_labels.iter();
+        labels.any(|phrase| label.matches(phrase, Position::Anywhere))
+    }
+
+    /// O nome de um app em que um texto vira comando, em qualquer versão dele.
+    pub(crate) fn is_command_app(&self, name: &str) -> bool {
+        let label = Label::new(name);
+        let mut apps = self.0.command_apps.iter();
+        apps.any(|phrase| label.matches(phrase, Position::Anywhere))
+    }
+
+    pub(crate) fn is_terminal_app(&self, process: &str) -> bool {
+        self.0.terminal_apps.contains(&app_name(process))
+    }
+
+    pub(crate) fn is_file_manager(&self, process: &str) -> bool {
+        self.0.file_managers.contains(&app_name(process))
+    }
+
+    pub(crate) fn is_launcher_app(&self, process: &str) -> bool {
+        self.0.launcher_apps.contains(&app_name(process))
+    }
+
+    /// `part` é um pedaço do endereço entre barras, em minúsculas.
+    pub(crate) fn is_action_path(&self, part: &str) -> bool {
+        self.0.action_paths.iter().any(|known| known == part)
     }
 
     pub(crate) fn is_exempt_app(&self, process: &str) -> bool {

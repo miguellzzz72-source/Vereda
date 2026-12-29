@@ -23,7 +23,10 @@ pub enum StepOrigin {
     Streamed,
     /// Lido da resposta completa, que repete os passos já extraídos.
     ///
-    /// Passe por aqui todos os passos dela, em ordem, inclusive os repetidos.
+    /// Passe por aqui todos os passos dela, em ordem, inclusive os repetidos, e só
+    /// depois de avaliar todos os parciais. [`super::Rejection::Echo`] diz que o
+    /// passo chegou antes, não que rodou: se o original ficou em espera, é ele que
+    /// deve ser reavaliado, com a chave dele.
     FinalResponse,
 }
 
@@ -48,7 +51,7 @@ pub struct ActionRequest {
     pub tool: ToolName,
     pub args: ActionArgs,
     pub target: TargetSpec,
-    /// Risco sugerido pelo modelo; só sobe.
+    /// Risco sugerido pelo modelo; só sobe. Mantenha a mesma ao reapresentar o passo.
     pub hint: Option<RiskTier>,
 }
 

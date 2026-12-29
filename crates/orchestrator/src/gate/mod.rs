@@ -6,6 +6,12 @@
 //!    devolve um [`InFlight`]. Só quem tem um `InFlight` deve agir.
 //! 3. [`ExecutionGate::finish`] registra o que se sabe da entrega.
 //!
+//! Uma autorização vale para uma ação, na situação em que a pessoa aprovou. Ela
+//! morre com um cancelamento, uma correção, qualquer ação do agente que mexa na
+//! tela, dois minutos de espera ou uma mudança no que a pessoa viu. Uma tela que
+//! só trocou de geração não a mata: se a recusa for passageira, o gate a guarda
+//! para o mesmo passo, e basta observar de novo e avaliar sem autorização.
+//!
 //! O estado fica sob um bloqueio curto, sem IO, então cancelar nunca espera uma
 //! ação terminar. Se o gate falhar por dentro, tudo passa a ser recusado.
 
@@ -31,6 +37,7 @@ use vereda_policy::{
 };
 
 pub use action::{InFlight, Permit, Settled};
+pub use ledger::MAX_STEPS;
 pub use refusal::{
     ConsentNeeded, ForeignAction, Hold, ObservationError, Refusal, Rejection, RunError,
 };
@@ -67,8 +74,26 @@ struct State {
     in_flight: Option<Current>,
     clipboard: ClipboardState,
     journal: Journal,
-    /// Consentimentos pedidos até aqui morreram com um cancelamento ou correção.
+    /// Consentimentos pedidos até aqui não valem mais.
     consent_floor: ConsentSerial,
+    /// Aprovação cuja ação foi recusada por um motivo passageiro.
+    kept: Option<(ActionKey, Authorization)>,
+}
+
+impl State {
+    /// Nada do que a pessoa aprovou até agora vale daqui em diante.
+    fn expire_consents(&mut self, latest: ConsentSerial) {
+        self.consent_floor = latest;
+        self.kept = None;
+    }
+
+    /// Guarda a aprovação se tentar de novo faz sentido. Ela é conferida outra vez
+    /// ao ser usada, como qualquer outra.
+    fn keep(&mut self, key: ActionKey, grant: Option<Authorization>, refusal: &Refusal) {
+        if let Some(grant) = grant.filter(|_| refusal.is_passing()) {
+            self.kept = Some((key, grant));
+        }
+    }
 }
 
 /// Estado comum ao gate, às permissões e ao cancelador. O endereço dele é a
@@ -106,7 +131,7 @@ impl Shared {
         let mut state = self.any();
         state.run = None;
         state.halted |= halt;
-        state.consent_floor = self.verifier.latest();
+        state.expire_consents(self.verifier.latest());
     }
 
     fn settle(&self, key: ActionKey, delivery: Delivery) {
@@ -162,6 +187,7 @@ impl ExecutionGate {
             clipboard: ClipboardState::Unknown,
             journal: Journal::default(),
             consent_floor: verifier.latest(),
+            kept: None,
         };
         Self {
             shared: Arc::new(Shared {
@@ -195,7 +221,7 @@ impl ExecutionGate {
         state.steps.clear();
         state.committed.clear();
         state.screen.invalidate();
-        state.consent_floor = self.shared.verifier.latest();
+        state.expire_consents(self.shared.verifier.latest());
         Ok(self.shared.fence())
     }
 
@@ -205,6 +231,11 @@ impl ExecutionGate {
     }
 
     /// O modelo replanejou. Permissões da revisão anterior deixam de valer.
+    ///
+    /// Chame também antes de cada nova resposta do modelo: o gate reconhece a
+    /// resposta final como repetição da parcial só dentro da mesma revisão, e um
+    /// passo igual da resposta seguinte seria tomado por eco. Ao repetir uma
+    /// chamada interrompida, mantenha a revisão e numere os passos do início.
     pub fn start_revision(&self, revision: PlanRevision) -> Result<(), RunError> {
         let mut state = self.shared.any();
         let run = state.run.as_mut().ok_or(RunError::NoActiveRun)?;
@@ -217,11 +248,16 @@ impl ExecutionGate {
     }
 
     /// O usuário corrigiu ou redirecionou o pedido. Devolve a nova cerca.
+    ///
+    /// Os passos da resposta corrigida são esquecidos, mas as chaves já efetivadas
+    /// continuam gastas: chame [`Self::start_revision`] ou use números novos.
     #[must_use = "os próximos passos precisam da nova cerca"]
     pub fn correct_intent(&self) -> Fence {
         self.shared.intent.fetch_add(1, Ordering::SeqCst);
         let mut state = self.shared.any();
-        state.consent_floor = self.shared.verifier.latest();
+        state.expire_consents(self.shared.verifier.latest());
+        // Eles têm a cerca antiga e não voltam: não podem engolir passos novos.
+        state.steps.clear();
         self.shared.fence()
     }
 
@@ -265,8 +301,14 @@ impl ExecutionGate {
 
     /// Diz se a ação passaria agora. Não muda nada na máquina.
     ///
-    /// `live` deve ser lido do sistema imediatamente antes. Uma autorização
-    /// entregue aqui se perde se a resposta não for uma permissão.
+    /// `live` deve ser lido do sistema imediatamente antes.
+    ///
+    /// Se [`Refusal::is_passing`], a autorização entregue fica guardada para esta
+    /// chave: observe a tela, atualize o alvo com [`TargetSpec::carry_to`] e avalie
+    /// de novo com `None`. Em qualquer outra recusa ela se perde, e avaliar com
+    /// `None` abre um pedido novo.
+    ///
+    /// [`TargetSpec::carry_to`]: vereda_policy::TargetSpec::carry_to
     pub fn evaluate(
         &self,
         request: &ActionRequest,
@@ -276,7 +318,22 @@ impl ExecutionGate {
         let mut state = self.shared.sound()?;
         decide::is_current(&self.shared, &state, request)?;
         state.steps.admit(request)?;
-        decide::decide(&self.shared, &state, request, live, authorization.as_ref())?;
+        let kept = state.kept.take_if(|(key, _)| *key == request.key);
+        let is_kept = authorization.is_none();
+        let mut authorization = authorization.or(kept.map(|(_, grant)| grant));
+        let decide = |state: &State, grant: Option<&Authorization>| {
+            decide::decide(&self.shared, state, request, live, grant).map(drop)
+        };
+        let mut result = decide(&state, authorization.as_ref());
+        if is_kept && matches!(&result, Err(refusal) if refusal.is_about_consent()) {
+            // Quem chama nem sabe que ela existia: é só perguntar de novo.
+            authorization = None;
+            result = decide(&state, None);
+        }
+        if let Err(refusal) = result {
+            state.keep(request.key, authorization, &refusal);
+            return Err(refusal);
+        }
         Ok(Permit {
             shared: Arc::clone(&self.shared),
             request: request.clone(),
@@ -287,7 +344,8 @@ impl ExecutionGate {
     /// Consome a permissão e confere tudo de novo, contra o estado de agora.
     ///
     /// `live` deve ser lido outra vez, não reaproveitado de `evaluate`. Uma
-    /// recusa também gasta a permissão e a autorização dela.
+    /// recusa também gasta a permissão; a autorização dela tem o mesmo destino que
+    /// em [`Self::evaluate`].
     pub fn commit(&self, permit: Permit, live: &LiveDesktop) -> Result<InFlight, Refusal> {
         if !Arc::ptr_eq(&self.shared, &permit.shared) {
             return Err(Rejection::ForeignPermit.into());
@@ -299,8 +357,14 @@ impl ExecutionGate {
         } = permit;
         let mut state = shared.sound()?;
         decide::is_current(&shared, &state, &request)?;
-        let grant = authorization.as_ref();
-        let decision = decide::decide(&shared, &state, &request, live, grant)?;
+        let decision = decide::decide(&shared, &state, &request, live, authorization.as_ref());
+        let decision = match decision {
+            Ok(decision) => decision,
+            Err(refusal) => {
+                state.keep(request.key, authorization, &refusal);
+                return Err(refusal);
+            }
+        };
         let (target, tier) = (decision.target, decision.tier);
         if let Some(grant) = authorization {
             grant
@@ -309,9 +373,10 @@ impl ExecutionGate {
         }
         state.committed.insert(request.key);
         let copied = copied_by(request.tool, &decision.details);
+        let disturbs_screen = facts::disturbs_screen(request.tool);
         state.in_flight = Some(Current {
             key: request.key,
-            disturbs_screen: facts::disturbs_screen(request.tool),
+            disturbs_screen,
             copies_plain_text: copied == Some(ClipboardState::Plain),
         });
         // O perigoso vale desde já; o inofensivo, só depois de confirmada a cópia.
@@ -319,8 +384,12 @@ impl ExecutionGate {
             state.clipboard = copied;
         }
         if tier == RiskTier::Consequential {
-            let now = shared.verifier.latest();
-            state.journal.record(&request, &target, now);
+            state.journal.record(&request, &target);
+        }
+        if disturbs_screen || tier == RiskTier::Consequential {
+            // O que a pessoa aprovou antes supunha a situação anterior: a mensagem
+            // pode ser outra, ou já ter sido enviada por outro caminho.
+            state.expire_consents(shared.verifier.latest());
         }
         let snapshot = decide::relevant(state.screen.snapshot(), &request).cloned();
         drop(state);

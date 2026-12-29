@@ -7,11 +7,15 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 use vereda_domain::ToolName;
 
 use crate::args::ActionArgs;
 use crate::target::VerifiedTarget;
+
+/// Uma aprovação guardada por mais tempo que isto já não diz o que a pessoa quer.
+pub const APPROVAL_LIFETIME: Duration = Duration::from_secs(120);
 
 /// Ordem em que os pedidos foram abertos.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -47,6 +51,7 @@ pub struct ConsentVerifier {
 pub struct ConsentRequest {
     channel: Channel,
     serial: ConsentSerial,
+    opened_at: Instant,
     target: VerifiedTarget,
     tool: ToolName,
     args: ActionArgs,
@@ -60,10 +65,15 @@ pub struct ForeignRequest;
 pub enum AuthorizationMismatch {
     #[error("a autorização veio de outro canal")]
     Origin,
+    #[error("a autorização foi dada há muito tempo")]
+    TooOld,
     #[error("a autorização é para outra ferramenta")]
     Tool,
     #[error("a autorização é para outro alvo")]
     Target,
+    /// O alvo é o mesmo, mas algo mais na janela mudou, como o destinatário.
+    #[error("a janela mudou desde que a pessoa aprovou")]
+    Surroundings,
     #[error("a autorização é para outros argumentos")]
     Arguments,
 }
@@ -112,7 +122,7 @@ pub enum AuthorizationMismatch {
 /// ```compile_fail,E0451
 /// use vereda_policy::{Authorization, ConsentRequest};
 /// fn forge(request: ConsentRequest) -> Authorization {
-///     Authorization { request }
+///     Authorization { request, approved_at: std::time::Instant::now() }
 /// }
 /// ```
 ///
@@ -134,6 +144,7 @@ pub enum AuthorizationMismatch {
 #[must_use = "descartar a autorização obriga a perguntar de novo"]
 pub struct Authorization {
     request: ConsentRequest,
+    approved_at: Instant,
 }
 
 impl ConsentVerifier {
@@ -147,6 +158,7 @@ impl ConsentVerifier {
         ConsentRequest {
             channel: Arc::clone(&self.channel),
             serial: ConsentSerial(self.channel.fetch_add(1, Ordering::SeqCst) + 1),
+            opened_at: Instant::now(),
             target,
             tool,
             args,
@@ -165,7 +177,10 @@ impl ConsentAuthority {
         if !Arc::ptr_eq(&self.channel, &request.channel) {
             return Err(ForeignRequest);
         }
-        Ok(Authorization { request })
+        Ok(Authorization {
+            request,
+            approved_at: Instant::now(),
+        })
     }
 }
 
@@ -189,9 +204,21 @@ impl Authorization {
         self.request.serial
     }
 
-    /// Confere sem gastar.
+    /// Confere sem gastar. O retrato pode ser mais novo que o do pedido, desde que
+    /// alvo e janela continuem como a pessoa os viu.
     pub fn check(
         &self,
+        verifier: &ConsentVerifier,
+        target: &VerifiedTarget,
+        tool: ToolName,
+        args: &ActionArgs,
+    ) -> Result<(), AuthorizationMismatch> {
+        self.check_at(Instant::now(), verifier, target, tool, args)
+    }
+
+    fn check_at(
+        &self,
+        now: Instant,
         verifier: &ConsentVerifier,
         target: &VerifiedTarget,
         tool: ToolName,
@@ -200,14 +227,15 @@ impl Authorization {
         let request = &self.request;
         if !Arc::ptr_eq(&verifier.channel, &request.channel) {
             Err(AuthorizationMismatch::Origin)
+        } else if now.saturating_duration_since(self.approved_at) > APPROVAL_LIFETIME {
+            Err(AuthorizationMismatch::TooOld)
         } else if request.tool != tool {
             Err(AuthorizationMismatch::Tool)
-        } else if request.target != *target {
-            Err(AuthorizationMismatch::Target)
         } else if request.args != *args {
             Err(AuthorizationMismatch::Arguments)
         } else {
-            Ok(())
+            let elapsed = now.saturating_duration_since(request.opened_at);
+            request.target.still_holds(target, elapsed)
         }
     }
 
@@ -220,5 +248,26 @@ impl Authorization {
         args: &ActionArgs,
     ) -> Result<(), AuthorizationMismatch> {
         self.check(verifier, target, tool, args)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{LiveDesktop, TargetSpec};
+
+    #[test]
+    fn aprovacao_guardada_por_muito_tempo_nao_vale() {
+        let (authority, verifier) = consent_channel();
+        let args = ActionArgs::parse("{}").unwrap();
+        let look =
+            || VerifiedTarget::verify(&TargetSpec::Desktop, None, &LiveDesktop::default()).unwrap();
+        let request = verifier.request(look(), ToolName::OpenUrl, args.clone());
+        let grant = authority.approve(request).unwrap();
+        let check = |now| grant.check_at(now, &verifier, &look(), ToolName::OpenUrl, &args);
+        let approved = grant.approved_at;
+        assert_eq!(check(approved + APPROVAL_LIFETIME), Ok(()));
+        let late = approved + APPROVAL_LIFETIME + Duration::from_secs(1);
+        assert_eq!(check(late), Err(AuthorizationMismatch::TooOld));
     }
 }

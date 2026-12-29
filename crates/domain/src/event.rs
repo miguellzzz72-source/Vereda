@@ -106,7 +106,15 @@ pub enum RunOutcome {
     Completed,
     Cancelled,
     Stalled,
-    Failed { reason: String },
+    /// Chegou ao limite de passos configurado.
+    StepLimit,
+    /// O modelo precisa de uma informação que só o usuário tem.
+    NeedsUser {
+        question: String,
+    },
+    Failed {
+        reason: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -132,6 +140,44 @@ pub enum RunEvent {
         key: ActionKey,
         delivery: Delivery,
         evidence: Evidence,
+    },
+    /// O gate ou a pessoa não deixou, ou a tela não permitiu. Nada foi enviado.
+    ActionRefused {
+        key: ActionKey,
+        tool: ToolName,
+        reason: String,
+    },
+    /// O que o modelo quer dizer ao usuário.
+    Said {
+        text: String,
+    },
+    ConsentAsked {
+        key: ActionKey,
+        tool: ToolName,
+    },
+    ConsentAnswered {
+        key: ActionKey,
+        granted: bool,
+    },
+    ModelSlow {
+        waited_ms: u64,
+    },
+    TaskStarted {
+        task: u32,
+    },
+    TaskPaused {
+        task: u32,
+    },
+    TaskResumed {
+        task: u32,
+    },
+    TaskFinished {
+        task: u32,
+        outcome: RunOutcome,
+    },
+    /// Parte antiga da conversa foi trocada por um resumo.
+    ContextCompacted {
+        messages: u32,
     },
     ProviderFailed {
         provider: ProviderKind,

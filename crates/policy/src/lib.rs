@@ -9,15 +9,17 @@ mod consent;
 mod label;
 mod places;
 mod rules;
+mod submit;
+mod surroundings;
 mod target;
 mod tier;
 
 pub use args::{ActionArgs, ActionFingerprint, ArgsError};
-pub use call::{CallDetails, Place, WindowOperation};
+pub use call::{CallDetails, ClickButton, Place, WindowOperation};
 pub use classify::{ActionContext, Assessment, ClipboardState, RiskReason, classify};
 pub use consent::{
-    Authorization, AuthorizationMismatch, ConsentAuthority, ConsentRequest, ConsentSerial,
-    ConsentVerifier, ForeignRequest, consent_channel,
+    APPROVAL_LIFETIME, Authorization, AuthorizationMismatch, ConsentAuthority, ConsentRequest,
+    ConsentSerial, ConsentVerifier, ForeignRequest, consent_channel,
 };
 pub use rules::{RuleError, RuleSet};
 pub use target::{

@@ -2,6 +2,8 @@ use crate::input::Permission;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum PlatformError {
+    #[error("indisponível no modo restrito a um app")]
+    Confined,
     #[error("janela não encontrada")]
     WindowNotFound,
     #[error("aba não encontrada")]
@@ -48,6 +50,7 @@ impl PlatformError {
     pub fn is_before_dispatch(&self) -> bool {
         match self {
             Self::AmbiguousClose { .. }
+            | Self::Confined
             | Self::StaleElement
             | Self::UnsupportedAction
             | Self::Excluded { .. }

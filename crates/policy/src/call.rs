@@ -31,6 +31,19 @@ pub enum WindowOperation {
     Close,
 }
 
+/// Botão usado num clique.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ClickButton {
+    #[default]
+    Left,
+    Right,
+    Middle,
+}
+
+/// Mais pontos que isto num desenho são recusados, como em `vereda-tools`.
+const MAX_POINTS: usize = 2_048;
+
 /// Os argumentos em forma tipada, só com o que importa para decidir.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct CallDetails {
@@ -38,6 +51,9 @@ pub struct CallDetails {
     pub place: Option<Place>,
     /// Onde mais o botão do mouse passa: fim de um arrasto, resto dos traços.
     pub path: Vec<Place>,
+    pub button: ClickButton,
+    /// Clique duplo ou triplo, que costuma abrir o que está no lugar.
+    pub multi_click: bool,
     /// Janela citada nos argumentos, que pode não ser a janela-alvo.
     pub window: Option<WindowId>,
     pub hotkey: Option<Hotkey>,
@@ -48,16 +64,20 @@ pub struct CallDetails {
     pub pastes: bool,
     /// O texto tem Enter, Tab ou outro caractere que vira tecla.
     pub types_control_keys: bool,
+    /// O que será digitado ou copiado. Pode ter dados do usuário.
+    pub text: String,
     pub url: Option<WebUrl>,
     /// Caminhos ou nome de app.
     pub names: Vec<String>,
 }
 
 impl fmt::Debug for CallDetails {
-    /// Endereços e caminhos ficam de fora.
+    /// Textos, endereços e caminhos ficam de fora.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("CallDetails")
             .field("place", &self.place)
+            .field("button", &self.button)
+            .field("multi_click", &self.multi_click)
             .field("window", &self.window)
             .field("hotkey", &self.hotkey)
             .field("window_operation", &self.window_operation)
@@ -75,6 +95,8 @@ impl CallDetails {
             ToolName::Click => {
                 let click: ClickArgs = parse(args)?;
                 out.place = Some(one_of(click.on, click.at)?);
+                out.button = click.button;
+                out.multi_click = click.count.is_some_and(|count| count > 1);
             }
             ToolName::Scroll => {
                 let scroll: ScrollArgs = parse(args)?;
@@ -98,6 +120,9 @@ impl CallDetails {
             }
             ToolName::Draw => {
                 let draw: DrawArgs = parse(args)?;
+                if draw.strokes.iter().map(Vec::len).sum::<usize>() > MAX_POINTS {
+                    return Err(ArgsError);
+                }
                 let mut points = draw.strokes.into_iter().flatten().map(PointArg::place);
                 out.place = Some(points.next().ok_or(ArgsError)?);
                 out.path = points.collect();
@@ -107,6 +132,7 @@ impl CallDetails {
                 out.place = typing.into.as_deref().map(element).transpose()?;
                 out.submits = typing.submit;
                 out.types_control_keys = has_control_keys(&typing.text);
+                out.text = typing.text;
             }
             ToolName::PressKeys => {
                 let press: PressArgs = parse(args)?;
@@ -121,6 +147,7 @@ impl CallDetails {
                 let write: WriteArgs = parse(args)?;
                 out.pastes = write.paste;
                 out.types_control_keys = has_control_keys(&write.text);
+                out.text = write.text;
             }
             ToolName::CopyFiles => {
                 let copy: CopyArgs = parse(args)?;
@@ -208,10 +235,9 @@ struct EndArgs {
 struct ClickArgs {
     on: Option<String>,
     at: Option<PointArg>,
-    #[serde(rename = "button")]
-    _button: Option<Value>,
-    #[serde(rename = "count")]
-    _count: Option<Value>,
+    #[serde(default)]
+    button: ClickButton,
+    count: Option<u8>,
 }
 
 #[derive(Deserialize)]

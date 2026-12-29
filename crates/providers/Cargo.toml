@@ -1,0 +1,36 @@
+[package]
+name = "vereda-providers"
+description = "Provedores de modelo: CLIs logadas e APIs com chave própria."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+vereda-domain.workspace = true
+vereda-config.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+async-trait = "0.1"
+base64 = "0.23"
+futures-core = "0.3"
+getrandom = "0.4"
+# TLS do sistema (SChannel, Secure Transport, OpenSSL), sem compilar C no Windows.
+reqwest = { version = "0.13", default-features = false, features = ["http2", "native-tls", "stream", "system-proxy"] }
+tokio = { version = "1", features = ["io-util", "macros", "process", "rt", "sync", "time"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+url.workspace = true
+
+[dependencies.process-wrap]
+version = "11"
+default-features = false
+features = ["creation-flags", "job-object", "kill-on-drop", "process-group", "tokio1"]
+
+[dev-dependencies]
+tokio = { version = "1", features = ["net", "rt-multi-thread", "test-util"] }
+vereda-stream.workspace = true
+
+[lints]
+workspace = true

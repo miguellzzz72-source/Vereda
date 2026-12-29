@@ -8,10 +8,11 @@ use std::sync::LazyLock;
 
 use vereda_domain::{Capability, Key, RiskTier, Role, ToolName, UiNode, WindowInfo};
 
-use crate::call::{CallDetails, WindowOperation};
+use crate::call::{CallDetails, ClickButton, Place, WindowOperation};
 use crate::label::{Label, Readability};
 use crate::places::is_network_path;
 use crate::rules::RuleSet;
+use crate::submit::Entered;
 use crate::tier::baseline_tier;
 
 /// O que se sabe da área de transferência pelo que o próprio agente fez.
@@ -37,6 +38,8 @@ pub struct ActionContext<'a> {
     pub enclosing: &'a [&'a UiNode],
     /// Elemento com o foco do teclado.
     pub focused: Option<&'a UiNode>,
+    /// Campos da mesma janela: "Salvar" grava com o nome escrito num deles.
+    pub fields: &'a [&'a UiNode],
     pub window: Option<&'a WindowInfo>,
     /// O que está em cada ponto por onde um arrasto ou traço passa depois do
     /// alvo; `None` onde não se sabe.
@@ -55,6 +58,7 @@ impl ActionContext<'_> {
             target: None,
             enclosing: &[],
             focused: None,
+            fields: &[],
             window: None,
             path: &[],
             details: None,
@@ -91,8 +95,10 @@ pub enum RiskReason {
     },
     /// Clicável sem nome, como um ícone.
     UnlabeledControl,
-    /// O nome usa um alfabeto que as regras não cobrem.
+    /// O nome usa letras que as regras não cobrem ou que imitam outras.
     UnreadableLabel,
+    /// O botão do meio fecha abas e cola; o direito cola em terminais.
+    PointerShortcut,
     /// Não se sabe o que receberá a ação.
     UnknownTarget,
     /// Enter, ou texto com quebra de linha, pode enviar o que foi escrito.
@@ -103,6 +109,8 @@ pub enum RiskReason {
     RunsProgram,
     /// O endereço é da própria máquina ou da rede local.
     LocalAddress,
+    /// Só de aberto, o endereço já sai da conta, cancela ou apaga.
+    ActsWhenOpened,
     /// O endereço carrega dados para quem o recebe.
     DataInUrl,
     /// Pasta ou arquivo que costuma guardar credenciais.
@@ -131,7 +139,7 @@ impl Assessment {
         }
     }
 
-    fn ask(&mut self, reason: RiskReason) {
+    pub(crate) fn ask(&mut self, reason: RiskReason) {
         self.raise(RiskTier::Consequential, reason);
     }
 }
@@ -165,13 +173,18 @@ impl RuleSet {
         }
         match context.tool {
             ToolName::Click | ToolName::SetToggle | ToolName::SelectOption => {
-                self.press_target(context, &mut out);
+                self.press_target(context, details, &mut out);
             }
             ToolName::Drag | ToolName::Draw => self.drag(context, &mut out),
             ToolName::PressKeys | ToolName::HoldKey => self.keys(context, details, &mut out),
             ToolName::TypeText => {
                 let field = context.target.or(context.focused);
                 self.typing(field, context.window, details, &mut out);
+                // Para dar foco ao campo, a ferramenta clica nele.
+                if let Some(node) = context.target {
+                    self.press(node, &mut out);
+                    self.enclosing(context, &mut out);
+                }
             }
             ToolName::WriteClipboard => {
                 if details.pastes {
@@ -187,13 +200,14 @@ impl RuleSet {
             ToolName::ListFiles => self.paths(details, &mut out),
             ToolName::OpenPath => {
                 self.paths(details, &mut out);
-                if details.names.iter().any(|path| self.is_executable(path)) {
+                if details.names.iter().any(|path| self.opens_program(path)) {
                     out.ask(RiskReason::RunsProgram);
                 }
             }
             ToolName::LaunchApp => {
                 // Um nome abre um app instalado; um caminho roda qualquer arquivo.
-                if details.names.iter().any(|n| n.contains(['/', '\\'])) {
+                let runs = |n: &String| n.contains(['/', '\\']) || self.is_command_app(n);
+                if details.names.iter().any(runs) {
                     out.ask(RiskReason::RunsProgram);
                 }
             }
@@ -226,7 +240,12 @@ impl RuleSet {
         out
     }
 
-    fn press_target(&self, context: &ActionContext<'_>, out: &mut Assessment) {
+    fn press_target(
+        &self,
+        context: &ActionContext<'_>,
+        details: &CallDetails,
+        out: &mut Assessment,
+    ) {
         match context.target {
             Some(node) => {
                 if !is_editable(node) && is_opaque(node) {
@@ -236,16 +255,60 @@ impl RuleSet {
             }
             None => out.ask(RiskReason::UnknownTarget),
         }
+        let process = context.window.map(|w| w.identity.process_name.as_str());
+        let in_terminal = process.is_some_and(|name| self.is_terminal_app(name));
         let mut pressed = context.target.iter().chain(context.enclosing);
         if pressed.any(|node| self.is_paste_label(&Label::new(&node.name))) {
             self.pasting(context.clipboard, None, None, out);
+            if in_terminal {
+                out.ask(RiskReason::MaySubmit);
+            }
+        }
+        let is_link = context.target.is_some_and(|node| node.role == Role::Link);
+        let has_own_effect = match details.button {
+            ClickButton::Left => false,
+            ClickButton::Right => in_terminal,
+            ClickButton::Middle => !is_link,
+        };
+        if has_own_effect {
+            out.ask(RiskReason::PointerShortcut);
+        }
+        if process.is_some_and(|name| self.is_file_manager(name)) && opens_item(context, details) {
+            out.ask(RiskReason::RunsProgram);
+        }
+        if let Some(node) = context.target {
+            self.saving(node, context.fields, out);
         }
         self.enclosing(context, out);
     }
 
+    /// Salvar ou abrir um arquivo cujo nome, noutro campo, é de um programa.
+    fn saving(&self, button: &UiNode, fields: &[&UiNode], out: &mut Assessment) {
+        let names_program = |field: &&UiNode| {
+            let value = field.value.as_deref();
+            value.is_some_and(|value| self.names_program(value))
+        };
+        if !is_editable(button)
+            && self.is_save_label(&Label::new(&button.name))
+            && fields.iter().any(names_program)
+        {
+            out.ask(RiskReason::RunsProgram);
+        }
+    }
+
     fn enclosing(&self, context: &ActionContext<'_>, out: &mut Assessment) {
+        let target = context
+            .target
+            .map(|node| Label::new(&node.name).readability);
         for node in context.enclosing.iter().filter(|node| !is_editable(node)) {
-            self.label_rules(node, out);
+            let label = self.label_rules(node, out);
+            // Um ícone dentro de um botão sem nome: nada diz o que ele faz.
+            if (is_dialog_control(node.role) || node.role == Role::Link)
+                && label.readability != Readability::Readable
+                && target != Some(Readability::Readable)
+            {
+                out.ask(RiskReason::UnlabeledControl);
+            }
         }
     }
 
@@ -256,22 +319,31 @@ impl RuleSet {
             return;
         }
         let label = self.label_rules(node, out);
-        if is_content(node.role) {
-            if node.role == Role::ListItem && self.is_executable(&node.name) {
-                out.ask(RiskReason::RunsProgram);
-            }
+        if is_content(node) {
+            self.opening(node, out);
         } else if !is_opaque(node) {
             match label.readability {
                 Readability::Readable => {}
                 Readability::Empty => out.ask(RiskReason::UnlabeledControl),
-                Readability::Foreign => out.ask(RiskReason::UnreadableLabel),
+                Readability::Foreign | Readability::Disguised => {
+                    out.ask(RiskReason::UnreadableLabel);
+                }
             }
+        }
+    }
+
+    fn opening(&self, node: &UiNode, out: &mut Assessment) {
+        if node.role == Role::ListItem && self.is_executable(&node.name) {
+            out.ask(RiskReason::RunsProgram);
         }
     }
 
     fn label_rules(&self, node: &UiNode, out: &mut Assessment) -> Label {
         let label = Label::new(&node.name);
-        for rule in self.labels(&label, is_content(node.role)) {
+        if label.readability == Readability::Disguised {
+            out.ask(RiskReason::UnreadableLabel);
+        }
+        for rule in self.labels(&label, is_content(node)) {
             out.raise(
                 rule.tier,
                 RiskReason::Label {
@@ -292,6 +364,7 @@ impl RuleSet {
                 Some(node) if is_editable(node) => {}
                 Some(node) if !is_opaque(node) => {
                     let label = self.label_rules(node, out);
+                    self.opening(node, out);
                     // Apertar e soltar dentro de um botão é um clique.
                     let presses = is_dialog_control(node.role) || node.role == Role::Link;
                     if presses && label.readability != Readability::Readable {
@@ -326,81 +399,31 @@ impl RuleSet {
         let plain = !held.ctrl && !held.alt && !held.meta;
         match hotkey.key() {
             Key::Enter => match focused {
-                Some(node) if plain && enter_presses(node.role) => self.press(node, out),
-                field => self.submit(field, context.window, plain, out),
+                Some(node) if plain && enter_presses(node.role) => {
+                    self.press(node, out);
+                    self.saving(node, context.fields, out);
+                }
+                field => self.submit(field, context.window, plain, Entered::Nothing, out),
             },
             Key::Space if plain => match focused {
                 Some(node) if is_opaque(node) => {}
-                Some(node) => self.press(node, out),
+                Some(node) => {
+                    self.press(node, out);
+                    self.saving(node, context.fields, out);
+                }
                 None => out.ask(RiskReason::UnknownTarget),
             },
-            // Num diálogo, a letra (com ou sem Alt) aciona o botão que a tem sublinhada.
+            // A letra aciona o botão que a tem sublinhada: com Alt, esteja onde
+            // estiver o foco; sem Alt, se ele está num controle do diálogo.
             Key::Char(_)
                 if !held.ctrl
                     && !held.meta
-                    && focused.is_none_or(|node| is_dialog_control(node.role)) =>
+                    && (held.alt || focused.is_none_or(|node| is_dialog_control(node.role))) =>
             {
                 out.ask(RiskReason::StrayTyping);
             }
             _ => {}
         }
-    }
-
-    fn typing(
-        &self,
-        field: Option<&UiNode>,
-        window: Option<&WindowInfo>,
-        details: &CallDetails,
-        out: &mut Assessment,
-    ) {
-        if !field.is_some_and(may_take_text) {
-            out.ask(RiskReason::StrayTyping);
-        }
-        if details.submits || details.types_control_keys {
-            self.submit(field, window, true, out);
-        }
-    }
-
-    /// Colar o que o próprio agente copiou.
-    fn pasting(
-        &self,
-        clipboard: ClipboardState,
-        field: Option<&UiNode>,
-        window: Option<&WindowInfo>,
-        out: &mut Assessment,
-    ) {
-        match clipboard {
-            ClipboardState::Files => out.ask(RiskReason::AttachesFiles),
-            ClipboardState::ControlKeys => self.submit(field, window, true, out),
-            ClipboardState::Plain | ClipboardState::Unknown => {}
-        }
-    }
-
-    /// Enter fora de um botão. Só é livre em busca, barra de endereço e editores.
-    fn submit(
-        &self,
-        field: Option<&UiNode>,
-        window: Option<&WindowInfo>,
-        plain: bool,
-        out: &mut Assessment,
-    ) {
-        let exempt = plain
-            && field
-                .zip(window)
-                .is_some_and(|(field, window)| self.is_exempt(field, window));
-        if !exempt {
-            out.ask(RiskReason::MaySubmit);
-        }
-    }
-
-    fn is_exempt(&self, field: &UiNode, window: &WindowInfo) -> bool {
-        let process = window.identity.process_name.trim();
-        if process.is_empty() || field.state.protected {
-            return false;
-        }
-        let by_name = matches!(field.role, Role::TextField | Role::ComboBox)
-            && self.is_exempt_field(&Label::new(&field.name));
-        by_name || (field.role == Role::TextField && self.is_exempt_app(process))
     }
 
     fn paths(&self, details: &CallDetails, out: &mut Assessment) {
@@ -429,16 +452,31 @@ fn needs_details(tool: ToolName) -> bool {
     )
 }
 
-fn is_editable(node: &UiNode) -> bool {
+pub(crate) fn is_editable(node: &UiNode) -> bool {
     node.role == Role::TextField && node.capabilities.contains(&Capability::SetValue)
 }
 
 /// Itens cujo nome costuma ser conteúdo de terceiros, não um comando.
-fn is_content(role: Role) -> bool {
-    matches!(
-        role,
-        Role::ListItem | Role::Text | Role::Tab | Role::ComboBox | Role::TextField
-    )
+fn is_content(node: &UiNode) -> bool {
+    match node.role {
+        Role::ListItem | Role::Tab | Role::ComboBox | Role::TextField => true,
+        // Um texto que se declara clicável é um botão.
+        Role::Text => !node.capabilities.contains(&Capability::Press),
+        _ => false,
+    }
+}
+
+/// O clique abre o item, em vez de só o selecionar. Acionar pela acessibilidade
+/// também abre.
+fn opens_item(context: &ActionContext<'_>, details: &CallDetails) -> bool {
+    let invokes = matches!(details.place, Some(Place::Element(_)))
+        && context.target.is_some_and(|node| {
+            matches!(node.role, Role::ListItem | Role::Text)
+                && node.capabilities.contains(&Capability::Press)
+        });
+    details.button == ClickButton::Left
+        && (details.multi_click || invokes)
+        && context.tool == ToolName::Click
 }
 
 /// Recipientes: dizem onde o clique cai, mas não o que ele aciona.
@@ -447,11 +485,9 @@ fn is_opaque(node: &UiNode) -> bool {
         && !node.capabilities.contains(&Capability::Press)
 }
 
+/// Numa lista ou aba, Enter aciona o botão padrão do diálogo, que não se vê aqui.
 fn enter_presses(role: Role) -> bool {
-    matches!(
-        role,
-        Role::Button | Role::Link | Role::MenuItem | Role::ListItem | Role::Tab
-    )
+    matches!(role, Role::Button | Role::Link | Role::MenuItem)
 }
 
 fn is_dialog_control(role: Role) -> bool {
@@ -461,7 +497,7 @@ fn is_dialog_control(role: Role) -> bool {
     )
 }
 
-fn may_take_text(node: &UiNode) -> bool {
+pub(crate) fn may_take_text(node: &UiNode) -> bool {
     node.capabilities.contains(&Capability::SetValue)
         || matches!(
             node.role,

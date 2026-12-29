@@ -1,0 +1,36 @@
+{
+  "request": "envie a mensagem",
+  "turns": [
+    [
+      "{\"steps\":[{\"tool\":\"click\",\"args\":{\"on\":\"e3\"}}]}"
+    ],
+    [
+      "{\"say\":\"Tudo bem, não enviei.\",\"steps\":[],\"done\":\"Mensagem não enviada\"}"
+    ]
+  ],
+  "approvals": [
+    false
+  ],
+  "pressed": [],
+  "events": [
+    {"partial": false, "text": "envie a mensagem", "type": "utterance"},
+    {"task": 1, "type": "task_started"},
+    {"phase": "observing", "type": "phase_changed"},
+    {"phase": "planning", "type": "phase_changed"},
+    {"key": {"revision": 1, "seq": 0}, "tier": "reversible", "tool": "click", "type": "action_proposed"},
+    {"phase": "dispatching", "type": "phase_changed"},
+    {"phase": "planning", "type": "phase_changed"},
+    {"revision": 1, "steps": ["click"], "type": "plan_updated"},
+    {"phase": "dispatching", "type": "phase_changed"},
+    {"key": {"revision": 1, "seq": 0}, "tool": "click", "type": "consent_asked"},
+    {"granted": false, "key": {"revision": 1, "seq": 0}, "type": "consent_answered"},
+    {"key": {"revision": 1, "seq": 0}, "reason": "o usuário não autorizou", "tool": "click", "type": "action_refused"},
+    {"phase": "observing", "type": "phase_changed"},
+    {"phase": "planning", "type": "phase_changed"},
+    {"text": "Tudo bem, não enviei.", "type": "said"},
+    {"revision": 2, "steps": [], "type": "plan_updated"},
+    {"outcome": {"kind": "completed"}, "task": 1, "type": "task_finished"},
+    {"phase": "done", "type": "phase_changed"},
+    {"outcome": {"kind": "completed"}, "type": "run_finished"}
+  ]
+}

@@ -24,6 +24,8 @@ vereda-policy = { path = "crates/policy" }
 vereda-stream = { path = "crates/stream" }
 vereda-orchestrator = { path = "crates/orchestrator" }
 vereda-tools = { path = "crates/tools" }
+vereda-providers = { path = "crates/providers" }
+vereda-platform-windows = { path = "crates/platform-windows" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -93,6 +93,8 @@ pub struct Desk {
     pub run: RunId,
     pub revision: PlanRevision,
     pub generation: u64,
+    /// O texto no campo de mensagem, se algum já foi escrito.
+    pub message: Option<String>,
 }
 
 impl Desk {
@@ -109,6 +111,7 @@ impl Desk {
             run,
             revision,
             generation: 1,
+            message: None,
         };
         desk.look().unwrap();
         desk
@@ -117,7 +120,9 @@ impl Desk {
     /// Lê a tela de novo, sem que ela tenha mudado.
     pub fn look(&self) -> Result<(), ObservationError> {
         let ticket = self.gate.begin_observation();
-        self.gate.observe(ticket, screen(self.generation))
+        let mut snapshot = screen(self.generation);
+        snapshot.nodes[0].value.clone_from(&self.message);
+        self.gate.observe(ticket, snapshot)
     }
 
     pub fn screen_changed(&mut self) {

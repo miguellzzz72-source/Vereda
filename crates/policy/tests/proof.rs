@@ -225,3 +225,130 @@ fn o_debug_nao_mostra_o_texto_do_usuario() {
     let leaked = debug.contains("senha123") || debug.contains("Enviar");
     assert!(!leaked, "{debug}");
 }
+
+/// Uma conversa: destinatário, mensagem, relógio, animação e o botão de enviar.
+fn chat(generation: u64) -> UiSnapshot {
+    let mut message = node(3, Role::TextField, "Mensagem");
+    message.value = Some("oi".into());
+    message.state.focused = true;
+    let mut spinner = node(5, Role::Image, "");
+    spinner.capabilities.clear();
+    let nodes = vec![
+        node(1, Role::Button, "Enviar"),
+        node(2, Role::Text, "Ana"),
+        message,
+        node(4, Role::Text, "14:05"),
+        spinner,
+    ];
+    snapshot(generation, nodes)
+}
+
+fn look(snapshot: &UiSnapshot) -> VerifiedTarget {
+    let mut now = live();
+    now.generation = Some(snapshot.generation);
+    now.windows[0].title.clone_from(&snapshot.window.title);
+    let spec = element(snapshot.generation.0, 1);
+    VerifiedTarget::verify(&spec, Some(snapshot), &now).unwrap()
+}
+
+/// Pede sobre a tela 5, aprova e confere contra a tela 6 alterada.
+fn after(change: impl FnOnce(&mut UiSnapshot)) -> Result<(), AuthorizationMismatch> {
+    let (authority, verifier) = consent_channel();
+    let click = args(r#"{"on":"e1"}"#);
+    let request = verifier.request(look(&chat(5)), ToolName::Click, click.clone());
+    let grant = authority.approve(request).unwrap();
+    let mut now = chat(6);
+    change(&mut now);
+    grant.redeem(&verifier, &look(&now), ToolName::Click, &click)
+}
+
+#[test]
+fn a_autorizacao_resiste_a_relogio_animacao_e_troca_de_foco() {
+    assert_eq!(after(|_| {}), Ok(()));
+    // O diálogo de consentimento tomou o foco.
+    assert_eq!(after(|now| now.nodes[2].state.focused = false), Ok(()));
+    assert_eq!(after(|now| now.nodes[3].name = "14:06".into()), Ok(()));
+    assert_eq!(after(|now| now.nodes[4].bounds.x += 7), Ok(()));
+}
+
+#[test]
+fn a_autorizacao_morre_se_o_que_a_pessoa_viu_mudou() {
+    let scene = Err(AuthorizationMismatch::Surroundings);
+    // Outro destinatário, outra mensagem, anexo novo, outra conversa.
+    assert_eq!(after(|now| now.nodes[1].name = "Bia".into()), scene);
+    let edited = after(|now| now.nodes[2].value = Some("adeus".into()));
+    assert_eq!(edited, scene);
+    let attached = after(|now| {
+        let mut thumbnail = node(6, Role::Image, "");
+        thumbnail.capabilities.clear();
+        now.nodes.push(thumbnail);
+    });
+    assert_eq!(attached, scene);
+    assert_eq!(after(|now| now.window.title = "Bia".into()), scene);
+    assert_eq!(after(|now| now.nodes[3].name = "15:05".into()), scene);
+    // O próprio botão mudou de nome, de lugar ou de estado.
+    let target = Err(AuthorizationMismatch::Target);
+    assert_eq!(after(|now| now.nodes[0].name = "Pagar".into()), target);
+    assert_eq!(after(|now| now.nodes[0].bounds.y += 1), target);
+    assert_eq!(after(|now| now.nodes[0].state.enabled = false), target);
+}
+
+#[test]
+fn fechar_vale_para_o_documento_que_a_janela_mostrava() {
+    let (authority, verifier) = consent_channel();
+    let spec = TargetSpec::Window {
+        window: window("chat.exe").identity,
+    };
+    let close = args(r#"{"action":"close"}"#);
+    let look = |title: &str| {
+        let mut now = live();
+        now.windows[0].title = title.into();
+        VerifiedTarget::verify(&spec, None, &now).unwrap()
+    };
+    let grant = || {
+        let request = verifier.request(look("Rascunho"), ToolName::ControlWindow, close.clone());
+        authority.approve(request).unwrap()
+    };
+    let redeem = |title| grant().redeem(&verifier, &look(title), ToolName::ControlWindow, &close);
+    assert_eq!(redeem("Rascunho"), Ok(()));
+    assert_eq!(redeem("Contrato"), Err(AuthorizationMismatch::Surroundings));
+}
+
+#[test]
+fn o_alvo_so_passa_ao_retrato_novo_se_continua_igual() {
+    let seen = chat(5);
+    let carry = |spec: &TargetSpec, change: &dyn Fn(&mut UiSnapshot)| {
+        let mut now = chat(6);
+        change(&mut now);
+        spec.carry_to(&seen, &now)
+    };
+    let send = element(5, 1);
+    // O resto da tela pode mudar: o risco é avaliado de novo.
+    let clock = carry(&send, &|now| now.nodes[3].name = "14:06".into());
+    assert_eq!(clock, Ok(element(6, 1)));
+    let stale = Err(TargetMismatch::StaleGeneration);
+    let renamed = carry(&send, &|now| now.nodes[0].name = "Pagar".into());
+    assert_eq!(renamed, stale);
+    let moved = carry(&send, &|now| now.nodes[0].bounds.x += 1);
+    assert_eq!(moved, stale);
+    let swapped = carry(&send, &|now| {
+        now.nodes[0].id = id(2);
+        now.nodes[1].id = id(1);
+    });
+    assert_eq!(swapped, stale);
+    assert_eq!(carry(&element(4, 1), &|_| {}), stale);
+    let window_moved = carry(&send, &|now| now.window.bounds.x += 1);
+    assert_eq!(window_moved, Err(TargetMismatch::WindowMoved));
+    // Num ponto sem elemento, não se sabe se o lugar é o mesmo.
+    assert_eq!(carry(&at(700, 500), &|_| {}), stale);
+    assert!(carry(&at(20, 50), &|_| {}).is_ok());
+    let focus = TargetSpec::Focus {
+        window: window("chat.exe").identity,
+        generation: SnapshotGeneration(5),
+    };
+    assert!(carry(&focus, &|_| {}).is_ok());
+    assert_eq!(
+        carry(&focus, &|now| now.nodes[2].state.focused = false),
+        stale
+    );
+}

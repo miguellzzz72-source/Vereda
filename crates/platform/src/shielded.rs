@@ -29,22 +29,51 @@ use crate::traits::{
 pub struct Shielded<P> {
     inner: P,
     exclusions: Exclusions,
+    /// Modo restrito: o único app permitido.
+    only: Option<Exclusions>,
 }
 
 impl<P: DesktopPlatform> Shielded<P> {
     pub fn new(inner: P, exclusions: Exclusions) -> Self {
-        Self { inner, exclusions }
+        Self {
+            inner,
+            exclusions,
+            only: None,
+        }
+    }
+
+    /// Restringe tudo a um único app. Os outros passam a ser tratados como
+    /// excluídos, e o que não pertence a uma janela (arquivos, endereços e área
+    /// de transferência) fica indisponível.
+    #[must_use]
+    pub fn confined_to(mut self, process_name: &str) -> Self {
+        self.only = Some(Exclusions::empty().with_app(process_name));
+        self
+    }
+
+    fn allow_unbound(&self) -> Result<(), PlatformError> {
+        self.only
+            .is_none()
+            .then_some(())
+            .ok_or(PlatformError::Confined)
     }
 
     /// Processo desconhecido não é confiável: pode ser um cofre com privilégio elevado.
     fn refuse(&self, process: &str) -> Result<(), PlatformError> {
+        self.refuse_forbidden(process)?;
+        match &self.only {
+            Some(only) if !only.matches(process) => Err(excluded(process)),
+            _ => Ok(()),
+        }
+    }
+
+    /// O que nunca se toca, restrito ou não: desconhecidos e a lista de exclusão.
+    fn refuse_forbidden(&self, process: &str) -> Result<(), PlatformError> {
         if process.trim().is_empty() {
             return Err(PlatformError::UnknownProcess);
         }
         if self.exclusions.matches(process) {
-            return Err(PlatformError::Excluded {
-                process: process.to_owned(),
-            });
+            return Err(excluded(process));
         }
         Ok(())
     }
@@ -86,7 +115,15 @@ impl<P: DesktopPlatform> Shielded<P> {
         if points.is_empty() {
             return Ok(());
         }
-        self.refuse_visible(|w| points.iter().any(|p| w.bounds.contains(*p)))?;
+        // Área sobreposta a um cofre é recusada mesmo que ele esteja atrás. Já o
+        // modo restrito olha só quem recebe o ponteiro: sempre há janelas de
+        // outros programas por trás.
+        for window in self.inner.windows()? {
+            let hit = points.iter().any(|p| window.bounds.contains(*p));
+            if !window.minimized && hit {
+                self.refuse_forbidden(&window.identity.process_name)?;
+            }
+        }
         points.iter().try_for_each(|point| {
             let top = self.inner.window_at(*point)?;
             let top = top.ok_or(PlatformError::UnknownTarget)?;
@@ -149,6 +186,12 @@ fn redact(mut node: UiNode) -> UiNode {
         node.value = None;
     }
     node
+}
+
+fn excluded(process: &str) -> PlatformError {
+    PlatformError::Excluded {
+        process: process.to_owned(),
+    }
 }
 
 impl<P: DesktopPlatform> WindowManager for Shielded<P> {
@@ -268,15 +311,18 @@ impl<P: DesktopPlatform> Screen for Shielded<P> {
 
 impl<P: DesktopPlatform> Clipboard for Shielded<P> {
     fn read_clipboard(&self) -> Result<ClipboardContent, PlatformError> {
+        self.allow_unbound()?;
         self.allow_foreground()?;
         self.inner.read_clipboard()
     }
 
     fn write_text(&self, text: &str) -> Result<(), PlatformError> {
+        self.allow_unbound()?;
         self.inner.write_text(text)
     }
 
     fn write_files(&self, paths: &[PathBuf]) -> Result<(), PlatformError> {
+        self.allow_unbound()?;
         paths.iter().try_for_each(|path| refuse_network(path))?;
         self.inner.write_files(paths)
     }
@@ -288,6 +334,9 @@ impl<P: DesktopPlatform> Launcher for Shielded<P> {
             let end = text.trim_end_matches(['/', '\\']);
             end.rsplit(['/', '\\']).next().unwrap_or(end).to_owned()
         };
+        if !matches!(target, LaunchTarget::App(_)) {
+            self.allow_unbound()?;
+        }
         match target {
             LaunchTarget::App(name) => {
                 refuse_network(Path::new(name))?;
@@ -314,6 +363,7 @@ impl<P: DesktopPlatform> Files for Shielded<P> {
         query: Option<&str>,
         limit: usize,
     ) -> Result<Vec<FileEntry>, PlatformError> {
+        self.allow_unbound()?;
         refuse_network(folder)?;
         self.inner.list_files(folder, query, limit)
     }

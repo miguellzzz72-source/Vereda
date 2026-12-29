@@ -10,13 +10,25 @@ publish.workspace = true
 [dependencies]
 vereda-domain.workspace = true
 vereda-policy.workspace = true
+vereda-config.workspace = true
+vereda-platform.workspace = true
+vereda-providers.workspace = true
+vereda-stream.workspace = true
+vereda-tools.workspace = true
 thiserror.workspace = true
+async-trait = "0.1"
+serde.workspace = true
+serde_json.workspace = true
+png = "0.18"
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
 
 [dev-dependencies]
-vereda-tools.workspace = true
-vereda-platform.workspace = true
-vereda-stream.workspace = true
 proptest.workspace = true
+tokio = { version = "1", features = ["test-util"] }
+
+[[test]]
+name = "replay"
+path = "tests/replay/main.rs"
 
 [lints]
 workspace = true

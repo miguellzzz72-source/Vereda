@@ -5,7 +5,8 @@
       "tier": "consequential",
       "phrases": [
         "enviar", "envie", "reenviar", "mandar", "mande", "encaminhar", "submeter",
-        "convidar", "compartilhar"
+        "convidar", "compartilhar", "envia", "envio", "agendar", "inscrever", "inscreva",
+        "cadastrar", "criar conta", "registrar se", "chamada de vídeo"
       ]
     },
     {
@@ -13,7 +14,7 @@
       "tier": "consequential",
       "phrases": [
         "publicar", "publique", "postar", "poste", "tuitar", "twittar", "repostar", "retuitar",
-        "divulgar", "transmitir ao vivo"
+        "divulgar", "transmitir ao vivo", "despublicar"
       ]
     },
     {
@@ -29,7 +30,9 @@
         "pagar", "pague", "comprar", "compre", "finalizar", "concluir compra", "concluir pedido",
         "fazer pedido", "pedir agora", "encomendar", "assinar", "assine", "doar", "transferir",
         "transferência", "fazer pix", "enviar pix", "sacar", "depositar", "investir", "vender",
-        "apostar", "reservar", "contratar", "renovar", "alugar"
+        "apostar", "reservar", "contratar", "renovar", "alugar", "estornar", "reembolsar",
+        "efetuar pagamento", "realizar pagamento", "fazer pagamento", "concluir pagamento",
+        "concluir transação"
       ]
     },
     {
@@ -37,7 +40,7 @@
       "tier": "consequential",
       "phrases": [
         "excluir", "exclua", "apagar", "apague", "deletar", "delete", "remover", "remova",
-        "eliminar", "descartar", "descarte", "limpar", "esvaziar", "lixeira", "formatar",
+        "eliminar", "exclui", "apaga", "lixo", "descartar", "descarte", "limpar", "esvaziar", "lixeira", "formatar",
         "desinstalar", "redefinir", "zerar", "restaurar padrões", "não salvar", "sem salvar",
         "substituir", "sobrescrever", "sobrepor", "reverter", "arquivar tudo"
       ]
@@ -55,7 +58,15 @@
       "id": "pt.sim",
       "tier": "consequential",
       "position": "whole",
-      "phrases": ["sim", "sim para todos", "ok", "aplicar", "concluir", "concluído"]
+      "phrases": [
+        "ok", "aplicar", "concluir", "concluído", "ligar", "seguir", "curtir", "gostei"
+      ]
+    },
+    {
+      "id": "pt.sim_e",
+      "tier": "consequential",
+      "position": "start",
+      "phrases": ["sim"]
     },
     {
       "id": "pt.conta",
@@ -72,7 +83,7 @@
       "tier": "consequential",
       "phrases": [
         "desligar", "reiniciar", "instalar", "executar", "rodar", "finalizar tarefa",
-        "encerrar processo", "ligar para", "implantar"
+        "encerrar processo", "ligar para", "implantar", "colar e ir", "colar e pesquisar"
       ]
     },
     {
@@ -83,11 +94,20 @@
     }
   ],
   "paste_labels": ["colar"],
+  "save_labels": ["salvar", "gravar", "abrir"],
   "submit_exempt_fields": [
     "pesquisar", "pesquisa", "buscar", "busca", "procurar", "localizar", "localizar na página",
-    "caixa de pesquisa", "barra de endereço", "barra de endereços",
-    "barra de endereço e de pesquisa", "barra de endereço e pesquisa",
-    "digite aqui para pesquisar", "pesquisar no google", "pesquisar na web",
-    "pesquise no google ou digite um url"
+    "caixa de pesquisa", "pesquisar no google", "pesquisar na web"
+  ],
+  "address_fields": [
+    "barra de endereço", "barra de endereços", "barra de endereço e de pesquisa",
+    "barra de endereço e pesquisa", "pesquise no google ou digite um url"
+  ],
+  "action_paths": [
+    "excluir", "apagar", "remover", "cancelar", "descadastrar", "sair", "desconectar",
+    "confirmar", "aprovar", "pagar", "comprar", "transferir", "desligar", "reiniciar"
+  ],
+  "command_apps": [
+    "prompt de comando", "executar", "editor do registro", "agendador de tarefas"
   ]
 }

@@ -82,8 +82,7 @@ pub(super) fn decide(
         live,
     };
     let mut assessment = assess(shared, state, &scene).map_err(Rejection::Target)?;
-    let last_delivery = state.journal.last_delivery(request, &target);
-    if last_delivery.is_some() {
+    if state.journal.repeats(request, &target) {
         // Repetir algo já entregue exige consentimento mesmo que agora pareça inofensivo.
         assessment.tier = RiskTier::Consequential;
     }
@@ -93,8 +92,7 @@ pub(super) fn decide(
             grant
                 .check(verifier, &target, request.tool, &request.args)
                 .map_err(Rejection::Authorization)?;
-            let serial = grant.serial();
-            if serial <= state.consent_floor || last_delivery.is_some_and(|last| serial <= last) {
+            if grant.serial() <= state.consent_floor {
                 return Err(Rejection::AuthorizationExpired.into());
             }
         }
@@ -161,6 +159,9 @@ fn assess(shared: &Shared, state: &State, scene: &Scene<'_>) -> Result<Assessmen
     let enclosing = snapshot
         .map(|snapshot| clickable_around(snapshot, &touched, node.map(|node| node.id)))
         .unwrap_or_default();
+    let fields: Vec<&UiNode> = snapshot
+        .map(|snapshot| snapshot.nodes.iter().filter(|n| has_text(n)).collect())
+        .unwrap_or_default();
     let window = request.target.window().and_then(|expected| {
         live.windows
             .iter()
@@ -170,6 +171,7 @@ fn assess(shared: &Shared, state: &State, scene: &Scene<'_>) -> Result<Assessmen
         target: node,
         enclosing: &enclosing,
         focused: snapshot.and_then(focused_node),
+        fields: &fields,
         window,
         path: &path,
         details: Some(details),
@@ -177,6 +179,11 @@ fn assess(shared: &Shared, state: &State, scene: &Scene<'_>) -> Result<Assessmen
         hint: request.hint,
         ..ActionContext::new(request.tool)
     }))
+}
+
+fn has_text(node: &UiNode) -> bool {
+    matches!(node.role, Role::TextField | Role::ComboBox)
+        && node.value.as_deref().is_some_and(|value| !value.is_empty())
 }
 
 /// O ponto e o elemento que está nele. Um ponto fora da janela é recusado.

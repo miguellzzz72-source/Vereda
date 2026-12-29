@@ -6,7 +6,7 @@
       "unless_editing": true,
       "keys": [
         "delete", "shift+delete", "ctrl+delete", "alt+delete", "meta+delete", "backspace",
-        "shift+backspace", "ctrl+backspace", "meta+backspace", "ctrl+d", "meta+d", "shift+3"
+        "shift+backspace", "ctrl+backspace", "ctrl+shift+backspace", "meta+backspace", "ctrl+d", "meta+d", "shift+3"
       ]
     },
     {
@@ -34,14 +34,20 @@
     {
       "id": "tecla.colar_no_terminal",
       "tier": "consequential",
-      "apps": [
-        "cmd", "powershell", "pwsh", "conhost", "openconsole", "windowsterminal", "wt", "bash",
-        "mintty", "putty", "alacritty", "wezterm-gui", "kitty", "konsole", "xterm",
-        "gnome-terminal-server", "terminal", "iterm2", "tabby", "hyper"
-      ],
+      "in_terminals": true,
       "keys": [
         "ctrl+v", "ctrl+shift+v", "shift+insert", "meta+v", "ctrl+j", "ctrl+m", "ctrl+c"
       ]
+    },
+    {
+      "id": "tecla.executar",
+      "tier": "consequential",
+      "apps": [
+        "code", "code - insiders", "cursor", "devenv", "powershell_ise", "idea64", "pycharm64",
+        "webstorm64", "rider64", "studio64", "eclipse", "spyder", "thonny", "matlab", "rstudio",
+        "ssms"
+      ],
+      "keys": ["f5", "ctrl+f5", "f8", "f9", "shift+f10", "ctrl+shift+f10", "ctrl+r"]
     }
   ],
   "paste_keys": [
@@ -77,6 +83,37 @@
     "url", "scf", "inf", "jar", "py", "pyw", "sh", "command", "tool", "app", "dmg", "pkg",
     "applescript", "scpt", "workflow", "desktop", "appimage", "run", "deb", "rpm", "iso",
     "vhd", "vhdx", "chm", "application", "gadget", "settingcontent-ms", "library-ms",
-    "search-ms", "docm", "xlsm", "pptm", "xll", "one"
+    "search-ms", "docm", "xlsm", "pptm", "xll", "one", "appxbundle", "msixbundle", "mst",
+    "appref-ms", "bash", "zsh", "csh", "ksh", "fish", "diagcab", "diagcfg", "dotm", "xlam",
+    "xltm", "xla", "ppam", "potm", "ppsm", "sldm", "flatpakref", "img", "jnlp", "mobileconfig",
+    "onepkg", "ps1xml", "psd1", "psc1", "cdxml", "pyc", "pyz", "pyzw", "rdp",
+    "searchconnector-ms", "terminal", "apk", "xpi", "crx", "vsix", "rb", "pl", "php", "wsb",
+    "theme", "themepack", "iqy", "slk", "mdb", "accdb", "accde", "ade", "adp", "hlp", "cer",
+    "crt", "ws", "wsc", "sct", "csproj", "sln", "vbproj", "osax", "action", "snap"
+  ],
+  "terminal_apps": [
+    "cmd", "powershell", "pwsh", "conhost", "openconsole", "windowsterminal", "wt", "bash",
+    "mintty", "putty", "alacritty", "wezterm-gui", "kitty", "konsole", "xterm",
+    "gnome-terminal-server", "terminal", "iterm2", "tabby", "hyper", "gnome-terminal", "wsl",
+    "ubuntu", "debian", "powershell_ise", "conemu", "conemu64", "cmder", "warp", "ghostty",
+    "rio", "securecrt", "mobaxterm", "tilix", "terminator", "lxterminal", "xfce4-terminal"
+  ],
+  "file_managers": [
+    "explorer", "finder", "nautilus", "org.gnome.nautilus", "dolphin", "thunar", "nemo",
+    "pcmanfm", "totalcmd", "totalcmd64", "doublecmd", "files"
+  ],
+  "launcher_apps": [
+    "explorer", "searchapp", "searchhost", "searchui", "startmenuexperiencehost",
+    "shellexperiencehost", "spotlight", "alfred", "raycast", "powertoys.powerlauncher",
+    "flow.launcher", "krunner", "plasmashell", "gnome-shell", "rofi", "ulauncher", "albert"
+  ],
+  "command_apps": [
+    "powershell", "cmd", "pwsh", "terminal", "bash", "zsh", "sh", "wsl", "wt", "conhost",
+    "openconsole", "mintty", "alacritty", "wezterm", "kitty", "konsole", "xterm", "iterm",
+    "ubuntu", "debian", "kali", "regedit", "regsvr", "rundll", "mshta", "msiexec", "msbuild",
+    "wscript", "cscript", "osascript", "schtasks", "wmic", "certutil", "bitsadmin",
+    "installutil", "node", "nodejs", "deno", "python", "pythonw", "perl", "ruby", "php",
+    "eingabeaufforderung", "invite de commandes", "símbolo del sistema", "editor del registro",
+    "registrierungseditor", "éditeur du registre"
   ]
 }

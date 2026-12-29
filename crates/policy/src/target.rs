@@ -1,11 +1,15 @@
 //! Prova de que o alvo pedido é o que está na tela agora.
 
 use std::fmt;
+use std::time::Duration;
 
 use vereda_domain::{
     ElementHandle, ElementId, Point, SnapshotGeneration, UiNode, UiSnapshot, WindowIdentity,
     WindowInfo,
 };
+
+use crate::consent::AuthorizationMismatch;
+use crate::surroundings::{is_same_node, still_hold};
 
 /// Onde a ação deve agir, como foi planejada.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,6 +53,77 @@ impl TargetSpec {
             Self::Element { handle, .. } => Some(handle.generation),
             Self::Point { generation, .. } | Self::Focus { generation, .. } => Some(*generation),
             Self::Window { .. } | Self::Desktop => None,
+        }
+    }
+
+    /// O mesmo alvo no retrato `now`, se ele continua igual ao de `seen`.
+    ///
+    /// Numa página que muda sem parar, o retrato que o modelo viu fica velho antes
+    /// de a resposta chegar. Em vez de perguntar de novo ao modelo, observe a tela
+    /// e traga o alvo para o retrato novo. Papel, nome, valor, lugar, estado e ID
+    /// precisam ser os mesmos; na dúvida, [`TargetMismatch::StaleGeneration`].
+    ///
+    /// Só atualiza a referência: o gate confere tudo de novo.
+    pub fn carry_to(&self, seen: &UiSnapshot, now: &UiSnapshot) -> Result<Self, TargetMismatch> {
+        let (Some(window), Some(generation)) = (self.window(), self.generation()) else {
+            return Ok(self.clone());
+        };
+        let of_window = |s: &UiSnapshot| s.window.identity.is_same_window(window);
+        if !of_window(seen) || !of_window(now) {
+            return Err(TargetMismatch::WindowChanged);
+        }
+        if seen.window.bounds != now.window.bounds {
+            return Err(TargetMismatch::WindowMoved);
+        }
+        let nodes = match self {
+            Self::Element { handle, .. } => (
+                Some(find_element(seen, handle.id)?),
+                Some(find_element(now, handle.id)?),
+            ),
+            Self::Point { at, .. } => (node_at(seen, *at), node_at(now, *at)),
+            _ => (focused_node(seen), focused_node(now)),
+        };
+        // Sem elemento, não dá para dizer que é o mesmo lugar.
+        let is_same = matches!(nodes, (Some(a), Some(b)) if is_same_node(a, b));
+        if seen.generation != generation || !is_same {
+            return Err(TargetMismatch::StaleGeneration);
+        }
+        let mut carried = self.clone();
+        match &mut carried {
+            Self::Element { handle, .. } => handle.generation = now.generation,
+            Self::Point { generation, .. } | Self::Focus { generation, .. } => {
+                *generation = now.generation;
+            }
+            Self::Window { .. } | Self::Desktop => {}
+        }
+        Ok(carried)
+    }
+
+    /// Ignora a geração do retrato.
+    fn is_same_place(&self, other: &Self) -> bool {
+        match (self, other) {
+            (
+                Self::Element { window, handle },
+                Self::Element {
+                    window: other_window,
+                    handle: other_handle,
+                },
+            ) => {
+                window == other_window
+                    && (handle.window, handle.id) == (other_handle.window, other_handle.id)
+            }
+            (
+                Self::Point { window, at, .. },
+                Self::Point {
+                    window: other_window,
+                    at: other_at,
+                    ..
+                },
+            ) => window == other_window && at == other_at,
+            (Self::Focus { window, .. }, Self::Focus { window: other, .. })
+            | (Self::Window { window }, Self::Window { window: other }) => window == other,
+            (Self::Desktop, Self::Desktop) => true,
+            _ => false,
         }
     }
 }
@@ -147,7 +222,12 @@ pub enum TargetMismatch {
 ///
 /// ```compile_fail,E0451
 /// use vereda_policy::{TargetSpec, VerifiedTarget};
-/// let target = VerifiedTarget { spec: TargetSpec::Desktop, node: None };
+/// let target = VerifiedTarget {
+///     spec: TargetSpec::Desktop,
+///     node: None,
+///     window: None,
+///     surroundings: Vec::new(),
+/// };
 /// ```
 ///
 /// Nem guardar uma cópia para depois:
@@ -157,11 +237,13 @@ pub enum TargetMismatch {
 /// let target = VerifiedTarget::verify(&TargetSpec::Desktop, None, &LiveDesktop::default());
 /// let copy = target.unwrap().clone();
 /// ```
-#[derive(PartialEq, Eq)]
 pub struct VerifiedTarget {
     spec: TargetSpec,
     /// O elemento como estava ao conferir, com o conteúdo.
     node: Option<UiNode>,
+    window: Option<WindowInfo>,
+    /// Tudo o que havia na janela, se o alvo depende de um retrato.
+    surroundings: Vec<UiNode>,
 }
 
 impl VerifiedTarget {
@@ -214,14 +296,45 @@ impl VerifiedTarget {
                 node
             }
         };
+        let window = spec.window().map(|window| live.find(window)).transpose()?;
+        let surroundings = snapshot.filter(|_| spec.generation().is_some());
         Ok(Self {
             spec: spec.clone(),
             node: node.cloned(),
+            window: window.cloned(),
+            surroundings: surroundings.map(|s| s.nodes.clone()).unwrap_or_default(),
         })
     }
 
     pub fn spec(&self) -> &TargetSpec {
         &self.spec
+    }
+
+    /// A janela que receberá a ação, com o título de agora, para mostrar ao usuário.
+    pub fn window(&self) -> Option<&WindowInfo> {
+        self.window.as_ref()
+    }
+
+    /// A pessoa aprovou `self`; diz se `now` ainda é a mesma situação.
+    pub(crate) fn still_holds(
+        &self,
+        now: &Self,
+        elapsed: Duration,
+    ) -> Result<(), AuthorizationMismatch> {
+        let same_node = match (&self.node, &now.node) {
+            (Some(before), Some(now)) => is_same_node(before, now),
+            (None, None) => true,
+            _ => false,
+        };
+        if !self.spec.is_same_place(&now.spec) || !same_node {
+            return Err(AuthorizationMismatch::Target);
+        }
+        let title = |target: &Self| target.window.as_ref().map(|w| w.title.clone());
+        let same_scene =
+            title(self) == title(now) && still_hold(&self.surroundings, &now.surroundings, elapsed);
+        same_scene
+            .then_some(())
+            .ok_or(AuthorizationMismatch::Surroundings)
     }
 
     pub fn element(&self) -> Option<ElementId> {

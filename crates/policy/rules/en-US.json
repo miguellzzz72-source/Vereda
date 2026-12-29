@@ -3,14 +3,17 @@
     {
       "id": "en.send",
       "tier": "consequential",
-      "phrases": ["send", "resend", "submit", "invite", "share"]
+      "phrases": [
+        "send", "resend", "submit", "invite", "share", "schedule", "sign up", "create account",
+        "enroll", "video call"
+      ]
     },
     {
       "id": "en.publish",
       "tier": "consequential",
       "phrases": [
         "publish", "post", "tweet", "retweet", "repost", "broadcast", "go live", "deploy",
-        "merge", "push"
+        "merge", "push", "unpublish", "create pull request", "open pull request", "create issue"
       ]
     },
     {
@@ -25,14 +28,23 @@
       "phrases": [
         "pay", "buy", "purchase", "checkout", "check out", "place order", "place your order",
         "order now", "complete order", "subscribe", "donate", "transfer", "withdraw", "deposit",
-        "invest", "sell", "trade", "bid", "bet", "book now", "reserve", "renew", "rent"
+        "invest", "sell", "trade", "bid", "bet", "book now", "reserve", "renew", "rent",
+        "refund", "upgrade", "make payment", "complete payment", "add funds"
       ]
     },
     {
       "id": "en.order",
       "tier": "consequential",
       "position": "whole",
-      "phrases": ["order", "book", "sign", "call", "report"]
+      "phrases": ["order", "book", "sign", "call", "report", "like", "bin"]
+    },
+    {
+      "id": "en.sign",
+      "tier": "consequential",
+      "position": "start",
+      "phrases": [
+        "follow", "sign document", "sign contract", "sign transaction", "sign and", "sign now"
+      ]
     },
     {
       "id": "en.delete",
@@ -41,7 +53,7 @@
         "delete", "remove", "erase", "discard", "clear", "empty", "trash", "recycle bin",
         "uninstall", "format disk", "format drive", "reset", "wipe", "destroy", "purge",
         "dont save", "do not save", "without saving", "replace", "overwrite", "revert",
-        "restore defaults"
+        "restore defaults", "move to bin", "terminate", "drop table", "truncate"
       ]
     },
     {
@@ -56,13 +68,19 @@
       "id": "en.yes",
       "tier": "consequential",
       "position": "whole",
-      "phrases": ["yes", "yes to all", "ok", "okay", "apply", "finish", "done"]
+      "phrases": ["ok", "okay", "apply", "finish", "done"]
+    },
+    {
+      "id": "en.yes_and",
+      "tier": "consequential",
+      "position": "start",
+      "phrases": ["yes"]
     },
     {
       "id": "en.account",
       "tier": "consequential",
       "phrases": [
-        "sign out", "log out", "logout", "deactivate", "disconnect", "revoke", "unsubscribe",
+        "sign out", "log out", "logout", "deactivate", "disable", "turn off", "disconnect", "revoke", "unsubscribe",
         "cancel subscription", "cancel order", "cancel account", "cancel membership",
         "cancel plan", "cancel booking", "block", "unfollow", "unfriend"
       ]
@@ -72,7 +90,7 @@
       "tier": "consequential",
       "phrases": [
         "shut down", "shutdown", "restart", "reboot", "install", "run", "execute", "end task",
-        "force quit", "kill"
+        "force quit", "kill", "paste and go", "paste and search"
       ]
     },
     {
@@ -89,10 +107,18 @@
     }
   ],
   "paste_labels": ["paste"],
+  "save_labels": ["save", "open"],
   "submit_exempt_fields": [
-    "search", "search box", "search field", "find", "find in page", "address bar",
-    "address and search bar", "search or enter address", "search or type url",
-    "search google or type a url", "search with google or enter address",
-    "type here to search"
-  ]
+    "search", "search box", "search field", "find", "find in page"
+  ],
+  "address_fields": [
+    "address bar", "address and search bar", "search or enter address", "search or type url",
+    "search google or type a url", "search with google or enter address"
+  ],
+  "action_paths": [
+    "delete", "remove", "destroy", "unsubscribe", "logout", "log-out", "signout", "sign-out",
+    "cancel", "confirm", "approve", "accept", "pay", "purchase", "buy", "transfer", "withdraw",
+    "reboot", "shutdown", "restart", "deactivate", "disconnect"
+  ],
+  "command_apps": ["command prompt", "run", "registry editor", "task scheduler"]
 }

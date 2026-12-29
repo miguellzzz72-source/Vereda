@@ -6,7 +6,7 @@ mod common;
 
 use common::*;
 use proptest::prelude::*;
-use vereda_domain::{Capability, RiskTier, Role, ToolName, UiNode, WindowInfo};
+use vereda_domain::{Capability, Rect, RiskTier, Role, ToolName, UiNode, WindowInfo};
 use vereda_policy::{
     ActionContext, CallDetails, RiskReason, RuleSet, WindowOperation, baseline_tier, classify,
 };
@@ -86,7 +86,12 @@ fn botoes_que_enviam_publicam_pagam_ou_apagam_exigem_autorizacao() {
 #[test]
 fn botoes_comuns_nao_pedem_autorizacao() {
     let names = "Cancelar|Cancel|Voltar|Back|Negrito|Bold|Configurações|Settings|Pesquisar|\
-        Search|Novo documento|Abrir|Open|Salvar|Save|Ajuda";
+        Search|Novo documento|Abrir|Open|Salvar|Save|Ajuda|Página inicial|Próximo|Avançar|\
+        Continuar|Continue|Next|Entrar|Baixar|Download|Editar|Edit|Copiar|Copy|Imprimir|Print|\
+        Mais opções|More options|Filtrar|Ordenar por|Sort by|Exportar|Export|Inserir tabela|\
+        Reproduzir|Play|Playlist 1|Zoom 150%|50%|Slide 1 de 10|Selecionar tudo|Select all|\
+        Histórico|History|Atualizar|Refresh|Desfazer|Undo|Fonte Arial 14|H1|Seção 3.1|\
+        A R I A L|Mostrar 25 itens|Go to page 10|Straße|Größe";
     for name in names.split('|') {
         assert_eq!(click_named(Role::Button, name), Reversible, "{name}");
     }
@@ -190,9 +195,12 @@ fn enter_envia_salvo_em_campos_conhecidos() {
     let chat = window("chat.exe");
     assert_eq!(keys_in("enter", None, Some(&chat)), Consequential);
 
-    for name in ["Pesquisar", "Search", "Barra de endereço e de pesquisa"] {
+    for name in ["Pesquisar", "Search"] {
         assert_eq!(field("enter", name), Reversible, "{name}");
     }
+    let mut bar = node(1, Role::TextField, "Barra de endereço e de pesquisa");
+    bar.value = Some("gatos".into());
+    assert_eq!(keys_in("enter", Some(&bar), Some(&chat)), Reversible);
     // Só o nome inteiro libera, só o Enter simples e só com janela conhecida.
     assert_eq!(field("enter", "Pesquisar e enviar"), Consequential);
     assert_eq!(field("ctrl+enter", "Pesquisar"), Consequential);
@@ -204,7 +212,8 @@ fn enter_envia_salvo_em_campos_conhecidos() {
 fn enter_num_editor_de_texto_so_quebra_a_linha() {
     let notepad = window("Notepad.exe");
     let press = |hotkey, node: &UiNode| keys_in(hotkey, Some(node), Some(&notepad));
-    let field = node(1, Role::TextField, "Editor de texto");
+    let mut field = node(1, Role::TextField, "Editor de texto");
+    field.bounds = Rect::new(0, 40, 800, 500);
     assert_eq!(press("enter", &field), Reversible);
     assert_eq!(press("ctrl+enter", &field), Consequential);
     let button = node(2, Role::Button, "Excluir");

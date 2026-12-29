@@ -1,0 +1,35 @@
+{
+  "request": "ligue o negrito",
+  "turns": [
+    [
+      "{\"say\":\"Vou ligar o neg",
+      "rito.\",\"steps\":[{\"tool\":\"cli",
+      "ck\",\"args\":{\"on\":\"e2\"}}]}"
+    ],
+    [
+      "{\"steps\":[],\"done\":\"Negrito ligado\"}"
+    ]
+  ],
+  "pressed": [
+    2
+  ],
+  "events": [
+    {"partial": false, "text": "ligue o negrito", "type": "utterance"},
+    {"task": 1, "type": "task_started"},
+    {"phase": "observing", "type": "phase_changed"},
+    {"phase": "planning", "type": "phase_changed"},
+    {"text": "Vou ligar o negrito.", "type": "said"},
+    {"key": {"revision": 1, "seq": 0}, "tier": "reversible", "tool": "click", "type": "action_proposed"},
+    {"phase": "dispatching", "type": "phase_changed"},
+    {"phase": "verifying", "type": "phase_changed"},
+    {"delivery": "delivered", "evidence": {"added": 0, "changed": 1, "kind": "tree_changed", "removed": 0}, "key": {"revision": 1, "seq": 0}, "type": "action_finished"},
+    {"phase": "planning", "type": "phase_changed"},
+    {"revision": 1, "steps": ["click"], "type": "plan_updated"},
+    {"phase": "observing", "type": "phase_changed"},
+    {"phase": "planning", "type": "phase_changed"},
+    {"revision": 2, "steps": [], "type": "plan_updated"},
+    {"outcome": {"kind": "completed"}, "task": 1, "type": "task_finished"},
+    {"phase": "done", "type": "phase_changed"},
+    {"outcome": {"kind": "completed"}, "type": "run_finished"}
+  ]
+}
