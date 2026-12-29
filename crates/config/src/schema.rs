@@ -1,0 +1,138 @@
+//! Formato do arquivo de configuração, na versão atual.
+
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+use vereda_domain::{Exclusions, Hotkey, ModelId, ProviderKind, SecretId};
+
+use crate::latency::LatencyProfile;
+use crate::types::{ApiBaseUrl, LanguageTag, Motion, Theme};
+
+pub const SCHEMA_VERSION: u32 = 1;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Config {
+    pub schema_version: u32,
+    pub languages: Vec<LanguageTag>,
+    pub hotkeys: Hotkeys,
+    pub provider: ProviderSettings,
+    pub privacy: PrivacySettings,
+    pub limits: Limits,
+    pub interface: Interface,
+    pub latency: LatencyProfile,
+    pub speech: Speech,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            schema_version: SCHEMA_VERSION,
+            languages: vec![LanguageTag("pt-BR".into()), LanguageTag("en-US".into())],
+            hotkeys: Hotkeys::default(),
+            provider: ProviderSettings::default(),
+            privacy: PrivacySettings::default(),
+            limits: Limits::default(),
+            interface: Interface::default(),
+            latency: LatencyProfile::default(),
+            speech: Speech::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Hotkeys {
+    pub talk: Hotkey,
+    pub stop: Hotkey,
+}
+
+impl Default for Hotkeys {
+    fn default() -> Self {
+        Self {
+            talk: Hotkey::CTRL_ALT_SPACE,
+            stop: Hotkey::ESCAPE,
+        }
+    }
+}
+
+/// Nenhum provedor é escolhido sem o usuário pedir.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ProviderSettings {
+    pub kind: Option<ProviderKind>,
+    pub model: Option<ModelId>,
+    pub base_url: Option<ApiBaseUrl>,
+    /// Nome da chave no cofre do sistema. A chave em si nunca fica aqui.
+    pub api_key_ref: Option<SecretId>,
+}
+
+/// O que pode sair da máquina rumo ao provedor.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct PrivacySettings {
+    /// Desligado até o usuário ligar.
+    pub send_screenshots: bool,
+    pub send_ui_tree: bool,
+    pub block_password_managers: bool,
+    pub excluded_apps: Vec<String>,
+}
+
+impl Default for PrivacySettings {
+    fn default() -> Self {
+        Self {
+            send_screenshots: false,
+            send_ui_tree: true,
+            block_password_managers: true,
+            excluded_apps: Vec::new(),
+        }
+    }
+}
+
+impl PrivacySettings {
+    pub fn exclusions(&self) -> Exclusions {
+        let base = if self.block_password_managers {
+            Exclusions::default()
+        } else {
+            Exclusions::empty()
+        };
+        self.excluded_apps
+            .iter()
+            .fold(base, |set, app| set.with_app(app))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Limits {
+    /// Sem valor, a execução só para por falta de progresso.
+    pub max_steps: Option<u16>,
+    /// Turnos seguidos sem progresso antes de parar.
+    pub stall_turns: u8,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            max_steps: None,
+            stall_turns: 3,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Interface {
+    pub theme: Theme,
+    pub motion: Motion,
+    pub hide_hud: bool,
+    pub close_to_tray: bool,
+    pub answers_on_screen: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Speech {
+    /// Pasta absoluta dos modelos locais; sem valor, usa a pasta de dados do app.
+    pub model_dir: Option<PathBuf>,
+}
