@@ -18,8 +18,28 @@ pub(crate) struct Program {
 pub(crate) fn find(program: &Program, chosen: Option<&Path>) -> Option<PathBuf> {
     match chosen {
         Some(path) => is_native(path).then(|| path.to_path_buf()),
-        None => search(program, &std::env::var_os("PATH")?),
+        None => std::env::var_os("PATH")
+            .and_then(|path| search(program, &path))
+            .or_else(|| search(program, &std::env::join_paths(usual_folders()).ok()?)),
     }
+}
+
+/// Pastas onde os instaladores costumam pôr as CLIs. Um app aberto pelo menu Iniciar
+/// não recebe o `PATH` do terminal.
+fn usual_folders() -> Vec<PathBuf> {
+    let under = |variable: &str, folders: &[&str]| {
+        let base = std::env::var_os(variable).map(PathBuf::from);
+        let join = |base: PathBuf| folders.iter().map(|f| base.join(f)).collect::<Vec<_>>();
+        base.map(join).unwrap_or_default()
+    };
+    let mut folders = under("APPDATA", &["npm"]);
+    for home in ["USERPROFILE", "HOME"] {
+        folders.extend(under(
+            home,
+            &[".npm-global", ".npm-global/bin", ".local/bin"],
+        ));
+    }
+    folders
 }
 
 fn search(program: &Program, path: &std::ffi::OsStr) -> Option<PathBuf> {

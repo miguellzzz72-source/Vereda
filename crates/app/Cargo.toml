@@ -1,0 +1,36 @@
+[package]
+name = "vereda-app"
+description = "O app de desktop: notch, cursor e companion."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "vereda-app"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+vereda-domain.workspace = true
+vereda-config.workspace = true
+vereda-platform.workspace = true
+vereda-policy.workspace = true
+vereda-providers.workspace = true
+vereda-orchestrator.workspace = true
+async-trait = "0.1"
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-single-instance = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
+
+[target.'cfg(windows)'.dependencies]
+vereda-platform-windows.workspace = true
+
+[lints]
+workspace = true

@@ -5,3 +5,4 @@
 .swarm/
 .tmp/
 proptest-regressions/
+crates/app/gen/

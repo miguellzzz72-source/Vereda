@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "As janelas do app só recebem eventos e chamam os comandos dele.",
+  "windows": ["island", "cursor", "companion"],
+  "permissions": ["core:event:default"]
+}

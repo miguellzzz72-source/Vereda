@@ -1,0 +1,130 @@
+// A janela principal: caderno, ajustes e boas-vindas, com os dados do motor.
+const root = $("companion");
+let data = null, view = new URLSearchParams(location.search).get("janela") || "diary", chosenId = null, known = null, problem = "";
+const nest = (level, pose = "idle") => `<canvas class="px oven" data-pose="${pose}" data-nest="${level}" role="img" aria-label="Ninho em construção"></canvas>`;
+const PROVIDERS = { claude_code: "Claude Code", codex: "Codex", open_code: "OpenCode" };
+const providerOf = () => PROVIDERS[data.config.provider.kind] || "Claude Code";
+const keyCaps = (keys) => `<span>${keys.split("+").map((k) => `<kbd>${{ ctrl: "Ctrl", alt: "Alt", shift: "Shift", meta: "Win", space: "Espaço", escape: "Esc" }[k] || esc(k.toUpperCase())}</kbd>`).join(" ")}</span>`;
+
+function side() {
+  const items = [...data.diary].reverse().map((e) => `<button type="button" data-entry="${e.id}" ${view === "diary" && e.id === current()?.id ? "aria-current" : ""}><span>${esc(e.request)}</span></button>`).join("");
+  return `<aside class="side"><div class="brand">${birdTag("idle", 2)}${NAME}</div><div class="days">${items || '<h3>Seus pedidos aparecem aqui.</h3>'}</div>
+    <button type="button" data-view="settings" ${view === "settings" ? "aria-current" : ""}>Ajustes</button>
+    <div class="who"><b>${providerOf()}</b>Quem pensa por trás dos pedidos</div></aside>`;
+}
+const current = () => data.diary.find((e) => e.id === chosenId) || data.diary.at(-1);
+
+const form = '<form class="write"><input maxlength="8000" aria-label="Pedido" placeholder="Peça alguma coisa"><button class="primary" type="submit">Pedir</button></form>';
+function diary() {
+  const entry = current();
+  if (!entry) return `${side()}<div class="view diary"><div class="empty">${birdTag("waiting", 5)}<h1>O que vamos fazer?</h1><p>Escreva abaixo ou use ${keyCaps(data.config.hotkeys.talk)} em qualquer lugar.</p></div><div></div>${form}</div>`;
+  const { rows, took, count } = lines(entry), end = entry.ending;
+  const when = new Date(entry.started * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  const sum = !end ? "Acontecendo agora." : `Às ${when}. ${end.kind === "completed" ? "Levou" : `${ENDINGS[end.kind] || "Parou para perguntar."} Foram`} ${Math.max(1, Math.round(took / 1000))} segundos.`;
+  const level = end?.kind === "completed" ? 4 : Math.min(3, count);
+  return `${side()}<div class="view diary"><article class="page"><h1>${esc(entry.request)}</h1><p class="sum">${sum}</p>
+    <ol class="log">${rows.map((r) => row(entry, r)).join("")}</ol>${end?.text ? `<p class="answer">${esc(end.text)}</p>` : ""}</article>
+    <aside class="nest">${nest(level, end ? (end.kind === "completed" ? "done" : "idle") : "acting")}<ol><li style="--c:#c97a51">${count === 1 ? "1 gesto feito" : `${count} gestos feitos`}</li></ol>
+    <div class="export"><button type="button" data-copy="md">Copiar em Markdown</button><button type="button" data-copy="json">Copiar em JSON</button></div></aside>${form}</div>`;
+}
+
+const setRow = (name, about, control) => `<div class="set"><div><b>${name}</b><p>${about}</p></div>${control}</div>`;
+const read = (path) => path.split(".").reduce((o, k) => o[k], data.config);
+const toggle = (name, path) => `<button class="switch" type="button" role="switch" aria-checked="${read(path)}" aria-label="${name}" data-toggle="${path}"></button>`;
+const choice = (path, options) => `<div class="seg">${Object.entries(options).map(([v, l]) => `<button type="button" aria-pressed="${read(path) === v}" data-set="${path}" data-value="${v}">${l}</button>`).join("")}</div>`;
+function providerRows() {
+  if (!known) return '<p class="set">Conferindo o que está instalado…</p>';
+  return known.map((p) => {
+    const mine = (data.config.provider.kind || "claude_code") === p.kind;
+    const act = mine ? '<span class="fixed">Em uso</span>' : `<button class="quiet" type="button" data-provider="${p.kind}" ${p.problem ? "disabled" : ""}>Usar este</button>`;
+    return setRow(PROVIDERS[p.kind], p.problem ? esc(p.problem) : "Instalado e com conta conectada.", act);
+  }).join("");
+}
+function settings() {
+  const warn = problem || (data.config_error ? `Não consegui ler sua configuração, então nada será gravado: ${data.config_error}` : "");
+  return `${side()}<div class="view settings"><h1>Ajustes</h1>${warn ? `<p class="warn">${esc(warn)}</p>` : ""}
+    <h2 style="margin-top:0">O que sai do seu computador</h2><p>Só o necessário para o modelo entender o pedido, e só durante uma tarefa.</p>
+    ${setRow("O texto do pedido", "É o que você escreveu.", '<span class="fixed">Sempre sai</span>')}
+    ${setRow("Os textos e botões da janela", "Sem isto, ele não sabe onde agir.", toggle("Textos da janela", "privacy.send_ui_tree"))}
+    ${setRow("Capturas da tela", "Ajudam em desenho, jogos e páginas sem texto.", toggle("Capturas da tela", "privacy.send_screenshots"))}
+    ${setRow("Gerenciadores de senha", "Ele não lê, não fotografa e não digita neles.", toggle("Bloquear gerenciadores de senha", "privacy.block_password_managers"))}
+    <h2>Quem pensa</h2><p>Usa a assinatura que você já tem.</p>${providerRows()}
+    <h2>Jeito de agir</h2><p>Mais calma ajuda em computadores e programas lentos.</p>
+    ${setRow("Ritmo", "Quanto esperar a tela assentar entre um gesto e outro.", choice("latency", { instant: "Instantâneo", balanced: "Equilibrado", careful: "Cuidadoso" }))}
+    ${setRow("Chamar", "Abre o notch para você escrever, em qualquer programa.", keyCaps(data.config.hotkeys.talk))}
+    ${setRow("Parar tudo", "Vale enquanto uma tarefa está em andamento.", keyCaps(data.config.hotkeys.stop))}
+    <h2>Na tela</h2><p>O que aparece enquanto você trabalha.</p>
+    ${setRow("Tema do caderno", "Papel de dia, carvão à noite.", choice("interface.theme", { system: "Do sistema", light: "Claro", dark: "Escuro" }))}
+    ${setRow("Mascote", "Quem mora no notch.", `<select id="mascots" aria-label="Mascote"><option value="broto">Broto</option><option value="passaro">Passarinho</option><option value="minha">Minha imagem…</option></select>`)}
+    ${setRow("Esconder o notch", "O atalho e a bandeja continuam valendo.", toggle("Esconder o notch", "interface.hide_hud"))}
+    ${setRow("Continuar na bandeja", "Com o notch escondido, fechar o caderno não encerra o app.", toggle("Continuar na bandeja", "interface.close_to_tray"))}</div>`;
+}
+function welcome() {
+  const claude = known?.find((p) => p.kind === "claude_code"), ready = claude && !claude.problem;
+  return `<div class="view hello"><div class="hello-text"><h1>Peça por escrito. Mude de ideia no meio.</h1>
+    <p>O ${NAME} usa o mouse e o teclado por você, mostra cada gesto e pergunta antes de enviar, pagar ou apagar.</p>
+    <ol><li><span>Entrar com a assinatura que você já usa</span>${!known ? "<span>Conferindo…</span>" : ready ? "<em>Claude Code conectado</em>" : '<button class="quiet" type="button" data-view="settings">Ver as opções</button>'}</li>
+    <li><span>Chamar de qualquer lugar</span>${keyCaps(data.config.hotkeys.talk)}</li><li><span>Parar na hora</span>${keyCaps(data.config.hotkeys.stop)}</li></ol>
+    <button class="primary" type="button" data-start ${ready ? "" : "disabled"}>Fazer o primeiro pedido</button></div><div class="hello-art">${nest(3)}</div></div>`;
+}
+
+function paintView(keep) {
+  const page = root.querySelector(".page, .settings"), top = page?.scrollTop || 0, field = root.querySelector(".write input");
+  const draft = field?.value || "", focused = document.activeElement === field, open = [...root.querySelectorAll(".log details")].map((d) => d.open);
+  const theme = data.config.interface.theme;
+  document.documentElement.dataset.theme = theme === "system" ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : theme;
+  root.classList.toggle("solo", view === "welcome");
+  root.innerHTML = { diary, settings, welcome }[view]();
+  if ($("mascots")) $("mascots").value = chosen;
+  if (!keep) return;
+  root.querySelectorAll(".log details").forEach((d, i) => { d.open = !!open[i]; });
+  const next = root.querySelector(".page, .settings"); if (next) next.scrollTop = top;
+  const input = root.querySelector(".write input"); if (input) { input.value = draft; if (focused) input.focus(); }
+}
+async function refresh(keep = true) { data = await invoke("overview"); paintView(keep); }
+async function open(next) {
+  view = next; problem = ""; await refresh(false);
+  if (view !== "diary") { known = await invoke("providers"); paintView(true); }
+}
+let soon = 0;
+const live = () => { if (view === "diary" && !soon) soon = setTimeout(() => { soon = 0; refresh().catch(fail); }, 150); };
+async function save(change) {
+  const config = structuredClone(data.config); change(config);
+  try { await invoke("save_config", { config }); problem = ""; } catch (error) { problem = String(error); }
+  await refresh();
+}
+
+root.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const input = e.target.querySelector("input"), text = input.value.trim(); if (!text) return;
+  chosenId = null; input.value = ""; invoke("ask", { text }).catch(fail);
+});
+root.addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  const d = b.dataset;
+  if (d.view) open(d.view).catch(fail);
+  else if (d.entry) { chosenId = Number(d.entry); open("diary").catch(fail); }
+  else if (d.toggle) save((c) => { const keys = d.toggle.split("."), last = keys.pop(), o = keys.reduce((x, k) => x[k], c); o[last] = !o[last]; }).catch(fail);
+  else if (d.set) save((c) => { const keys = d.set.split("."), last = keys.pop(); keys.reduce((x, k) => x[k], c)[last] = d.value; }).catch(fail);
+  else if (d.provider) save((c) => { c.provider = { kind: d.provider, model: null, base_url: null, api_key_ref: null }; }).catch(fail);
+  else if (d.copy) { const entry = current(); navigator.clipboard.writeText(d.copy === "md" ? markdown(entry) : JSON.stringify(entry, null, 2)).then(() => { b.textContent = "Copiado"; }).catch(fail); }
+  else if ("start" in d) save((c) => { c.provider.kind ||= "claude_code"; }).then(() => { if (problem) return open("settings"); return open("diary").then(() => invoke("call_island")); }).catch(fail);
+});
+const wear = (who) => { chosen = who; localStorage.setItem("mascote", who); };
+root.addEventListener("change", (e) => {
+  if (e.target.id !== "mascots") return;
+  if (e.target.value !== "minha") return wear(e.target.value);
+  e.target.value = chosen; $("file").value = ""; $("file").click();
+});
+$("file").onchange = (e) => {
+  const reader = new FileReader();
+  reader.onload = async () => {
+    try { await loadOwn(reader.result); localStorage.setItem("mascote-imagem", reader.result); wear("minha"); problem = ""; }
+    catch { problem = "Não consegui guardar essa imagem. Tente uma menor, em PNG."; }
+    paintView(true);
+  };
+  if (e.target.files[0]) reader.readAsDataURL(e.target.files[0]);
+};
+for (const name of ["began", "trace", "gesture", "ended", "question_closed"]) on(name, live);
+on("view", (next) => open(next).catch(fail));
+open(view).catch(fail);
