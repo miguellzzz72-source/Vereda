@@ -77,6 +77,17 @@ O app pergunta ao GitHub uma vez por dia se há versão nova, baixa e confere o 
 oferece cada versão uma vez só, em repouso; quem recusa encontra o botão nos ajustes. Nada é
 instalado sem o clique da pessoa, e a procura pode ser desligada.
 
+## Chave própria
+
+Em Ajustes, a linha "Chave própria" se abre no lugar: serviço, modelo e chave, com um único
+botão. A chave é conferida antes de ser guardada, e o erro diz se foi a chave, o endereço ou a
+conexão. Depois de guardada ela nunca volta a aparecer; só dá para trocar ou esquecer.
+
+## Fotografias
+
+`vereda snap docs/imagens` refaz as imagens do README a partir da interface de verdade, com
+dados de exemplo e sem abrir o app. Se a página registrar um erro, o comando falha.
+
 ## Mascote
 
 O mascote padrão é o Claude em pixels, com corpo terracota, braços curtos e quatro pés.

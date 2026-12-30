@@ -16,3 +16,11 @@ Hanken Grotesk e JetBrains Mono.
 (https://creativecommons.org/licenses/by/4.0/), convertido para ONNX de 8 bits pelo projeto
 sherpa-onnx. A detecção de fala usa o Silero VAD (MIT). Os dois rodam com o sherpa-onnx 2.0.4
 (Apache 2.0) e o ONNX Runtime (MIT). O app baixa os modelos só quando a pessoa liga a voz.
+
+**Bibliotecas.** A interface usa Tauri 2 e o sistema de janelas de cada plataforma. No Linux,
+o x11rb e o zbus falam com o X11 e o D-Bus. Os números de papéis e estados do AT-SPI seguem a
+especificação pública do projeto at-spi2-core. As outras bibliotecas em Rust, com as
+versões exatas, estão em `Cargo.lock`; cada uma mantém a própria licença.
+
+**Marcas.** Claude, ChatGPT, Codex, OpenCode, Kiro, Gemini e os outros nomes citados são dos
+seus donos. O Vereda é um projeto pessoal, sem ligação com nenhum deles.
