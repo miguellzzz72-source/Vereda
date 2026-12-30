@@ -1,7 +1,7 @@
 // A ilha: uma peça só, que muda de forma conforme o motor conta o que faz.
 const island = $("island"), faces = $("faces"), mascot = $("mascot");
 const stopKey = '<button class="stop" type="button" data-do="stop" aria-label="Parar"><i></i></button>';
-const goKey = '<button class="go" type="submit" aria-label="Pedir"><canvas data-icon="go" width="9" height="9"></canvas></button>';
+const goKey = '<button class="go" type="submit" aria-label="Pedir"><span aria-hidden="true"></span></button>';
 const pill = (html, pose) => ({ kind: "pill", pose, html });
 const card = (html, pose) => ({ kind: "card", pose, html: `<header><b>${NAME}</b><button type="button" class="close" data-do="close" aria-label="Fechar"></button></header>${html}` });
 const text = (value, cls = "") => `<p class="serif line ${cls}">${esc(value)}</p>`;
@@ -10,14 +10,15 @@ const say = (value, caret) => `<p class="say ${value.length > 130 ? "long scroll
 let running = false, done = 0, last = "", label = "", saidUntil = 0, later = 0, asking = false, version = 0, draft = "";
 
 function setState(id, face, width) {
-  const old = [...faces.children];
+  const old = [...faces.children].filter((el) => !el.inert);
   version++;
   clearTimeout(later);
   island.dataset.state = id; island.dataset.kind = face.kind; mascot.dataset.pose = face.pose;
   const el = document.createElement("div");
   el.className = `face ${face.kind}`; el.innerHTML = face.html;
   if (width) el.style.width = `${width}px`;
-  faces.append(el); el.querySelectorAll("[data-icon]").forEach(icon); fit(el);
+  faces.append(el);
+  fit(el);
   el.animate([{ opacity: 0, translate: "0 6px" }, { opacity: 1, translate: "0 0" }], { duration: still ? 0 : 240, delay: still ? 0 : 70, fill: "backwards", easing: "ease-out" });
   for (const gone of old) {
     gone.inert = true;
@@ -27,39 +28,24 @@ function setState(id, face, width) {
 }
 function fit(face = faces.lastElementChild) {
   if (!face) return;
-  const w = Math.ceil(face.offsetWidth), h = face.offsetHeight;
+  const w = Math.ceil(face.getBoundingClientRect().width / 2) * 2, h = face.offsetHeight;
   island.style.width = `${w}px`; island.style.height = `${h}px`;
-  island.style.borderRadius = `${face.classList.contains("card") ? 19 : h / 2}px`;
+  island.style.borderRadius = `${face.classList.contains("card") ? 15 : h / 2}px`;
   follow();
 }
 // Enquanto a ilha muda de forma, o recorte da janela acompanha quadro a quadro.
-const SHADE = 8;
 let following = 0;
 function follow() {
   const until = performance.now() + (still ? 0 : 520), me = ++following;
-  const anchor = $("anchor").getBoundingClientRect();
   const step = () => {
     if (me !== following) return;
     const r = island.getBoundingClientRect();
     const round = Math.min(parseFloat(getComputedStyle(island).borderTopLeftRadius), r.height / 2);
-    invoke("shape", { parts: [
-      [anchor.x, -10, anchor.width, anchor.bottom + 10, 10],
-      [r.x - SHADE, r.y - 2, r.width + SHADE * 2, r.height + 2 + SHADE, round + SHADE],
-    ] }).catch(fail);
+    invoke("shape", { parts: [[r.x, r.y, r.width, r.height, round]] }).catch(fail);
     if (performance.now() < until) requestAnimationFrame(step);
   };
   step();
 }
-const ICONS = {
-  go: ["....X....", "...XXX...", "..XXXXX..", ".XX.X.XX.", "....X....", "....X....", "....X....", "....X....", "........."],
-  book: ["XXXX.XXXX", "X..XXX..X", "X...X...X", "X...X...X", "X...X...X", "X...X...X", "XXX.X.XXX", "..XXXXX..", "........."],
-};
-function icon(el) {
-  el.style.width = el.style.height = "9px";
-  const c = el.getContext("2d"); c.fillStyle = el.dataset.icon === "go" ? "#1f120c" : "#c4bdb0";
-  ICONS[el.dataset.icon].forEach((row, y) => [...row].forEach((k, x) => k === "X" && c.fillRect(x, y, 1, 1)));
-}
-
 const idle = () => setState("idle", pill(`<button class="wake" type="button" aria-label="Escrever um pedido para ${NAME}">${NAME}</button>`, "idle"));
 // Volta ao repouso sozinha, a menos que a pessoa esteja lendo com o mouse em cima.
 const rest = (ms) => { const v = version; later = setTimeout(() => v === version && (island.matches(":hover") ? rest(1200) : idle()), ms); };
@@ -68,7 +54,7 @@ const blocks = () => `<span class="blocks">${"<i></i>".repeat(Math.min(done, 6))
 // Escrever: um pedido novo, ou uma mudança no que está em andamento.
 function write() {
   const hint = running ? "Mudou de ideia? Escreva aqui" : "O que você quer que eu faça?";
-  const el = setState("typing", pill(`<form data-form><input maxlength="8000" autocomplete="off" spellcheck="false" aria-label="${hint}" placeholder="${hint}"><button class="book" type="button" data-do="book" aria-label="Abrir o caderno"><canvas data-icon="book" width="9" height="9"></canvas></button>${goKey}</form>`, "listening"), 430);
+  const el = setState("typing", pill(`<form data-form><input maxlength="8000" autocomplete="off" spellcheck="false" aria-label="${hint}" placeholder="${hint}"><button class="book" type="button" data-do="book" aria-label="Abrir o caderno" title="Abrir o caderno"><span aria-hidden="true"></span></button>${goKey}</form>`, "listening"), 366);
   const field = el.querySelector("input");
   field.value = draft; field.oninput = () => { draft = field.value; };
   field.focus();

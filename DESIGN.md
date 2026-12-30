@@ -53,7 +53,7 @@ As três são livres (SIL OFL 1.1) e vão embutidas em `crates/app/ui/fonts`.
 | Pronto | cartão com o resumo | pula |
 | Problema | cartão com o motivo e o que fazer | murcha |
 
-Em repouso ela tem 44 px de altura e fica sob uma aba central fosca. Fora do desenho da
+Em repouso ela tem 34 px de altura e fica a 5 px do topo. Fora do desenho da
 ilha, o clique passa para o programa de baixo.
 
 ## Mascote
