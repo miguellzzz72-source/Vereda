@@ -16,16 +16,18 @@ ou com uma chave de API sua.
 
 ## Começar no Windows
 
-Windows 10 ou 11, 64 bits. Ainda não há versão publicada: compile a sua.
+Windows 10 ou 11, 64 bits. Baixe o instalador na
+[página da última versão](https://github.com/miguellzzz72-source/Vereda/releases/latest) e
+abra. Ele instala só para o seu usuário e não pede administrador. Como não é assinado, o
+Windows pode avisar na primeira vez; a soma SHA-256 está na mesma página, em `SHA256SUMS`.
+
+Para compilar o seu:
 
 ```powershell
 cargo run -p vereda-download --bin preparar-voz   # biblioteca de voz, conferida por SHA-256
 cd crates/app
-npx -y @tauri-apps/cli@2.13.1 build                # cria o instalador
+npx -y @tauri-apps/cli@2.13.1 build                # o instalador sai em target/release/bundle/nsis
 ```
-
-O instalador sai em `target/release/bundle/nsis`, instala só para o seu usuário e não pede
-administrador. Ele não é assinado, então o Windows pode avisar na primeira vez.
 
 Na primeira abertura, escolha quem pensa por ele. Depois:
 
@@ -163,7 +165,8 @@ não há comparação de tempo.
   trabalho de verdade, a leitura dos elementos (AT-SPI) e o cofre de chaves ainda não foram
   experimentados. Só X11; numa sessão Wayland o app explica e para.
 - **Microfone**: a voz foi testada com áudio gravado, não com um microfone físico.
-- **Atualização automática**: ensaiada com arquivos locais; falta uma versão publicada.
+- **Atualização automática**: achar, baixar e conferir a versão publicada funciona; a troca de
+  uma versão pela seguinte só foi ensaiada com arquivos locais.
 - **Xadrez**: a leitura acertou 15 fotos de partidas contra bots, mas nenhuma partida inteira
   foi jogada num site.
 
