@@ -26,9 +26,9 @@ const TRAIL = { w: 240, h: 300, path: "M26 280C96 292 196 270 190 232S42 214 46 
 // Ninguém sabe quantos gestos faltam: cada um avança menos que o anterior, e só o fim chega lá.
 const progress = (count, finished) => finished ? 100 : 100 - 100 / (1 + count * .2);
 const reached = new Map();
-function trail(id, count, finished, pose) {
-  const { w, h, path } = TRAIL, from = reached.get(id) ?? progress(count, finished);
-  return `<div class="trail" data-trail="${id}" data-to="${progress(count, finished)}" data-count="${count}" style="--at:${from}" role="img" aria-label="${finished ? "Trilha completa" : `Trilha com ${count} gestos feitos`}">
+function trail(id, count, finished, pose, to = progress(count, finished)) {
+  const { w, h, path } = TRAIL, from = reached.get(id) ?? to;
+  return `<div class="trail" data-trail="${id}" data-to="${to}" data-count="${count}" style="--at:${from}" role="img" aria-label="${finished ? "Trilha completa" : "Trilha em andamento"}">
     <svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">${hill(w, h, 118, [[.52, .3, 46], [1, .16, 22]], 9)}${palm(134, 38, 2)}${palm(166, 58, 1.600)}${hill(w, h, 196, [[.12, .26, 42], [.86, .22, 50]], 8)}${hill(w, h, 262, [[.7, .3, 34], [0, .2, 16]], 7)}
     <path class="way" d="${path}"/><path class="walked" pathLength="100" d="${path}"/><g class="stops"></g></svg>
     <div class="walker">${mascotTag(pose, 46)}</div></div>`;
@@ -38,7 +38,9 @@ function walkTrail() {
   for (const el of document.querySelectorAll("[data-trail]")) {
     const { trail: id, to, count } = el.dataset, way = el.querySelector(".way"), long = way.getTotalLength();
     el.querySelector(".stops").innerHTML = Array.from({ length: Math.min(+count, 24) }, (_, i) => {
-      const { x, y } = way.getPointAtLength((long * progress(i + 1, false)) / 100);
+      // Num trabalho as etapas são conhecidas, e as paradas ficam a distâncias iguais.
+      const spot = id.startsWith("job") ? ((i + 1) / +count) * 92 : progress(i + 1, false);
+      const { x, y } = way.getPointAtLength((long * spot) / 100);
       return `<rect x="${Math.round(x) - 2}" y="${Math.round(y) - 2}" width="4" height="4"/>`;
     }).join("");
     // Quem anda de lado vira para onde a trilha vai; no fim, olha para os buritis.

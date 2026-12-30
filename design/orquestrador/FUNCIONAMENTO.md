@@ -1,8 +1,8 @@
 # Orquestrador: como funciona
 
 Aprovado em 30/12/2026, com mais autonomia do que a primeira proposta. O motor está em
-`crates/foreman` e já roda pelo terminal (`vereda job`). As telas em `index.html` são um protótipo:
-o visual no app ainda não foi feito.
+`crates/foreman`; o app o usa em "Novo trabalho", no caderno, e o terminal em `vereda job`. As telas
+em `index.html` são o protótipo que deu origem às do app.
 
 ## A ideia
 

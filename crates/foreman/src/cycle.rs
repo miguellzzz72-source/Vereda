@@ -1,6 +1,6 @@
 //! O ciclo: planejar, mandar, provar, revisar, corrigir e, se preciso, mudar de plano.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
@@ -12,7 +12,7 @@ use crate::brain::{Attempt, Brain, BrainError, Plan, Replan};
 use crate::copy::{self, Copy, CopyError};
 use crate::gatekeeper::{Gatekeeper, Notes};
 use crate::job::{Check, Criterion, Found, Job, Progress, Proof, Shelf, Stage, Status};
-use crate::permit::{Autonomy, Verdict, weigh};
+use crate::permit::{Verdict, weigh};
 use crate::survey;
 use crate::worker::{Worker, WorkerError};
 
@@ -62,6 +62,16 @@ pub trait Person: Send + Sync {
     /// `None` se ela não está para responder.
     async fn ask(&self, question: Question) -> Option<bool>;
     fn told(&self, event: Event);
+
+    /// Recados dados desde a última vez.
+    fn heard(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// Ela pediu para parar no próximo ponto?
+    fn wants_pause(&self) -> bool {
+        false
+    }
 }
 
 /// Quando parar por conta própria, sempre entre uma tentativa e outra.
@@ -110,39 +120,6 @@ fn is_test(name: &str) -> bool {
     ["test", "spec", "snap"]
         .iter()
         .any(|word| name.contains(word))
-}
-
-/// Abre um trabalho novo: a cópia e o registro. Nada é pensado nem feito ainda.
-pub async fn open(
-    shelf: &Shelf,
-    project: &Path,
-    goal: &str,
-    autonomy: Autonomy,
-) -> Result<(Job, Copy), ForemanError> {
-    let id = shelf.new_id();
-    let (copy, pending) = Copy::create(project, &shelf.copy_of(&id)?).await?;
-    let base = copy.point().await?;
-    let mut job = Job {
-        id,
-        goal: goal.to_owned(),
-        project: project.to_owned(),
-        inside: copy.inside().to_owned(),
-        autonomy,
-        point: base.clone(),
-        base,
-        status: Status::Planning,
-        criteria: Vec::new(),
-        stages: Vec::new(),
-        before: Vec::new(),
-        decisions: Vec::new(),
-        left: Vec::new(),
-        replans: 0,
-    };
-    if pending {
-        job.leave("Suas mudanças fora de commit não entraram na cópia; confira ao juntar".into());
-    }
-    shelf.save(&job)?;
-    Ok((job, copy))
 }
 
 impl Foreman {
@@ -219,7 +196,7 @@ impl Foreman {
         let allowed = allow(folder.clone(), own);
         let plan = self
             .brain
-            .plan(&self.job.goal, &known, &before, &folder, &allowed)
+            .plan(&self.job.wanted(), &known, &before, &folder, &allowed)
             .await?;
         self.job.before = before;
         self.job.criteria = plan.criteria.clone();
@@ -252,6 +229,7 @@ impl Foreman {
                 .iter()
                 .position(|stage| stage.progress != Progress::Done);
             let Some(at) = next else {
+                self.listen()?;
                 if self.finish().await? {
                     self.halt(Status::Proven)?;
                 } else if repairs < REPAIRS {
@@ -288,6 +266,9 @@ impl Foreman {
 
     /// Um limite que já foi atingido.
     async fn limit(&self) -> Option<Status> {
+        if self.person.wants_pause() {
+            return Some(Status::Paused("você pediu".into()));
+        }
         if self
             .limits
             .until
@@ -308,6 +289,13 @@ impl Foreman {
         )))
     }
 
+    fn listen(&mut self) -> Result<(), ForemanError> {
+        for text in self.person.heard() {
+            self.job.wish(text);
+        }
+        self.save()
+    }
+
     fn briefing(&self, stage: &Stage) -> String {
         let done = |stage: &&Stage| stage.progress == Progress::Done;
         let titles: Vec<_> = self
@@ -318,7 +306,7 @@ impl Foreman {
             .map(|s| &s.title)
             .collect();
         let wanted: Vec<_> = self.job.criteria.iter().map(|one| &one.what).collect();
-        let context = json!({"objetivo_do_trabalho": self.job.goal, "etapas_ja_feitas": titles,
+        let context = json!({"objetivo_do_trabalho": self.job.wanted(), "etapas_ja_feitas": titles,
             "o_que_vale_no_fim": wanted, "escolhas_feitas": self.job.decisions,
             "provas_desta_etapa": stage.proofs});
         format!(
@@ -336,11 +324,14 @@ impl Foreman {
             if let Some(status) = self.limit().await {
                 return Ok(Turnout::Halt(status));
             }
+            self.listen()?;
             let stage = self.job.stages[at].clone();
             let order = if tried.is_empty() {
                 self.briefing(&stage)
             } else {
-                self.brain.correct(&self.job.goal, &stage, &tried).await?
+                self.brain
+                    .correct(&self.job.wanted(), &stage, &tried)
+                    .await?
             };
             self.job.stages[at].attempts = self.job.stages[at].attempts.saturating_add(1);
             self.save()?;
@@ -368,7 +359,7 @@ impl Foreman {
                 let diff = self.copy.diff(&start).await?;
                 let mut tests = self.copy.touched(&start).await?;
                 tests.retain(|name| is_test(name));
-                let goal = &self.job.goal;
+                let goal = &self.job.wanted();
                 problems = self
                     .brain
                     .review(goal, &stage, &diff, &checks, &tests)
@@ -393,10 +384,11 @@ impl Foreman {
     }
 
     async fn send(&mut self, stage: &Stage, order: &str) -> Result<String, WorkerError> {
+        let wanted = self.job.wanted();
         let gate = Gatekeeper {
             brain: &self.brain,
             person: &*self.person,
-            goal: &self.job.goal,
+            goal: &wanted,
             stage: &stage.title,
             folder: self.copy.folder(),
             agreed: self.job.agreed(),
@@ -434,7 +426,7 @@ impl Foreman {
         let allowed = allow(self.copy.folder(), own);
         let found = self
             .brain
-            .replan(&self.job.goal, &self.job.stages, at, tried, &allowed)
+            .replan(&self.job.wanted(), &self.job.stages, at, tried, &allowed)
             .await;
         match found {
             Ok(Replan::Go(plan)) => {
@@ -493,7 +485,7 @@ impl Foreman {
             let diff = self.copy.diff(&self.job.base).await?;
             let seen = self
                 .brain
-                .finish(&self.job.goal, &items, &diff, &checks)
+                .finish(&self.job.wanted(), &items, &diff, &checks)
                 .await;
             // Sem quem julgue, o item fica sem prova, e isso aparece no relatório.
             let seen = seen.unwrap_or_default();

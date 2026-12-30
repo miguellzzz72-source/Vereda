@@ -1,5 +1,4 @@
 // A janela principal: caderno, ajustes e boas-vindas, com os dados do motor.
-const root = $("companion");
 let recording = false, data = null, view = new URLSearchParams(location.search).get("janela") || "diary", chosenId = null, known = null, voice = null, update = null, problem = "";
 // Serviços com chave própria. Os sem endereço usam o oficial, que o app já conhece.
 const SERVICES = {
@@ -15,7 +14,7 @@ const keyCaps = (keys) => `<span>${keys.split("+").map((k) => `<kbd>${{ ctrl: "C
 
 function side() {
   const items = [...data.diary].reverse().map((e) => `<button type="button" data-entry="${e.id}" ${view === "diary" && e.id === current()?.id ? "aria-current" : ""}><span>${esc(e.request)}</span></button>`).join("");
-  return `<aside class="side">${brand()}<div class="days">${items || '<h3>Seus pedidos aparecem aqui.</h3>'}</div>
+  return `<aside class="side">${brand()}<div class="days">${jobList()}<h3>Pedidos rápidos</h3>${items || "<p>Aparecem aqui.</p>"}</div>
     <button type="button" data-view="settings" ${view === "settings" ? "aria-current" : ""}>Ajustes</button>
     <div class="who"><b>${providerOf()}</b>Quem pensa por trás dos pedidos</div></aside>${faceMenu()}`;
 }
@@ -114,27 +113,30 @@ function welcome() {
 }
 
 function paintView(keep) {
-  const page = root.querySelector(".page, .settings"), top = page?.scrollTop || 0, field = root.querySelector(".write input");
-  const draft = field?.value || "", focused = document.activeElement === field, open = [...root.querySelectorAll(".log details")].map((d) => d.open);
+  const page = root.querySelector(".page, .settings, .job-page"), top = page?.scrollTop || 0, field = root.querySelector(".write input");
+  const draft = field?.value || "", focused = document.activeElement === field, open = [...root.querySelectorAll(".log details, .diff details")].map((d) => d.open);
   // O botão em foco é refeito com o resto; o teclado volta para o mesmo lugar.
   const held = document.activeElement?.closest?.("button") && Object.entries(document.activeElement.dataset).filter(([k]) => k !== "face").map(([k, v]) => `[data-${k}="${CSS.escape(v)}"]`).join("");
   const theme = data.config.interface.theme;
   document.documentElement.dataset.theme = theme === "system" ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : theme;
   root.classList.toggle("solo", view === "welcome");
-  root.innerHTML = { diary, settings, welcome }[view]();
+  root.innerHTML = { diary, settings, welcome, new: newJob, job: jobPage }[view]();
   walkTrail(); paint();
   if ($("mascots")) $("mascots").value = CAST[chosen] && !FACES[chosen] ? chosen : "tema";
   if ($("mics")) $("mics").value = data.config.speech.microphone || "";
   if (!keep) return;
   if (held) root.querySelector(`button${held}`)?.focus({ preventScroll: true });
-  root.querySelectorAll(".log details").forEach((d, i) => { d.open = !!open[i]; });
-  const next = root.querySelector(".page, .settings"); if (next) next.scrollTop = top;
+  root.querySelectorAll(".log details, .diff details").forEach((d, i) => { d.open = !!open[i]; });
+  const next = root.querySelector(".page, .settings, .job-page"); if (next) next.scrollTop = top;
   const input = root.querySelector(".write input"); if (input) { input.value = draft; if (focused) input.focus(); }
 }
-async function refresh(keep = true) { data = await invoke("overview"); paintView(keep); }
+async function refresh(keep = true) { [data] = await Promise.all([invoke("overview"), loadJobs()]); paintView(keep); }
 async function open(next) {
+  if (next.startsWith?.("job:")) { jobId = next.slice(4); next = "job"; }
+  if (next === "new") jobNote = "";
   view = next; problem = ""; recording = false; choosing = false; await refresh(false);
   if (view === "diary") return;
+  if (view === "new" || view === "job") { if (!known) invoke("providers").then((found) => { known = found; paintView(true); }).catch(fail); return; }
   await Promise.all([
     invoke("providers").then((found) => { known = found; paintView(true); }),
     invoke("links").then((found) => { links = found; }),
@@ -154,6 +156,7 @@ async function save(change) {
 root.addEventListener("submit", (e) => {
   e.preventDefault();
   if (e.target.id === "own") return useOwn();
+  if ("wish" in e.target.dataset) return sendWish(e.target);
   const input = e.target.querySelector("input"), text = input.value.trim(); if (!text) return;
   chosenId = null; input.value = ""; invoke("ask", { text }).catch(fail);
 });

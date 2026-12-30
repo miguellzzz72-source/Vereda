@@ -4,6 +4,7 @@
 mod commands;
 mod engine;
 mod guests;
+mod jobs;
 mod keys;
 mod links;
 mod own_key;
@@ -68,6 +69,7 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             windows::call_island(app);
         }))
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             commands::ask,
@@ -82,6 +84,16 @@ fn main() {
             commands::save_config,
             commands::providers,
             own_key::use_own_key,
+            jobs::jobs,
+            jobs::pick_folder,
+            jobs::job_new,
+            jobs::job_go,
+            jobs::job_wish,
+            jobs::job_pause,
+            jobs::job_stop,
+            jobs::job_diff,
+            jobs::job_bring,
+            jobs::job_discard,
             links::links,
             links::link,
             commands::listen,
@@ -97,6 +109,7 @@ fn main() {
             let app = app.handle();
             app.manage(voice::Voice::default());
             app.manage(updates::Updates::default());
+            app.manage(jobs::Jobs::default());
             app.manage(Engine::start(app.clone())?);
             windows::open(app)?;
             tray(app)?;

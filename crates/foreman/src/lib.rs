@@ -12,12 +12,18 @@ mod gatekeeper;
 mod job;
 mod permit;
 mod process;
+mod start;
 mod survey;
+mod team;
 mod worker;
 
 pub use brain::{Brain, BrainError};
 pub use copy::{Copy, CopyError};
-pub use cycle::{Event, Foreman, ForemanError, Limits, Person, Question, open};
-pub use job::{Check, Criterion, Decision, Found, Job, Progress, Proof, Shelf, Stage, Status};
+pub use cycle::{Event, Foreman, ForemanError, Limits, Person, Question};
+pub use job::{
+    Check, Criterion, Decision, Found, Job, Progress, Proof, Shelf, Stage, Status, Ways,
+};
 pub use permit::{Autonomy, Verdict, weigh};
+pub use start::open;
+pub use team::Team;
 pub use worker::{Answer, ClaudeWorker, Gate, Worker, WorkerError};

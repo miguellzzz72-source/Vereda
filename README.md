@@ -68,6 +68,14 @@ confirmo que ficaram desligadas: uma delas poderia agir no computador por fora d
 A chave é conferida com o serviço antes de ser salva e fica no Gerenciador de Credenciais do
 Windows, nunca num arquivo. Ela também nunca é reaproveitada num endereço diferente.
 
+## Trabalhos longos
+
+No caderno, **Novo trabalho** recebe só o resultado que você quer e a pasta de um projeto com git.
+O Vereda copia o projeto, descobre como provar que ficou pronto, mostra o plano e, com o seu ok,
+conduz o Claude Code até cada item estar provado. Você acompanha, muda o rumo sem parar, e no fim
+traz o resultado como um ramo novo. Publicar, entrar em contas e usar senhas ele nunca faz. As
+regras estão em [design/orquestrador](design/orquestrador/FUNCIONAMENTO.md).
+
 ## Quem pode usar
 
 O Claude Code, o app Claude, o Codex, o OpenCode e o Grok também podem usar o computador através

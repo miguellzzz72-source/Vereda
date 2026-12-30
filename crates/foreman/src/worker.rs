@@ -62,7 +62,7 @@ pub trait Gate: Send + Sync {
 
 /// Um agente que trabalha na cópia.
 #[async_trait]
-pub trait Worker: Send {
+pub trait Worker: Send + Sync {
     /// Cumpre a ordem e devolve o relato dele, que não prova nada. Ordens seguidas continuam
     /// a mesma conversa.
     async fn work(&mut self, order: &str, gate: &dyn Gate) -> Result<String, WorkerError>;

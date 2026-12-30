@@ -176,7 +176,14 @@ on("question", (q) => {
   const where = [q.window, q.app].filter(Boolean).map(esc).join(", em ");
   setState("waiting", card(`${say(q.guest ? `${q.guest} quer ${q.action}. Pode?` : `Posso ${q.action}?`)}<div class="paper scroll">${where ? `Em ${where}` : "No seu computador"}<small>${esc(q.details)}</small></div>${q.reasons.length ? `<p class="note">${esc(q.reasons.map((r) => r[0].toUpperCase() + r.slice(1)).join(". "))}.</p>` : ""}<div class="acts"><button class="yes" type="button" data-do="allow">Pode fazer</button><button class="no" type="button" data-do="deny">Não faça</button></div>`, "waiting"));
 });
-on("question_closed", () => { if (!asking) return; asking = false; if (running) thinking(); });
+on("question_closed", () => { if (!asking) return; asking = false; running ? thinking() : idle(); });
+// Um trabalho longo parou por algum motivo. Quem está ocupado não é interrompido.
+on("job_ended", ({ id, goal, kind, why }) => {
+  if (running || busyElsewhere()) return;
+  const text = { ready: "O plano está pronto. Quer ver?", proven: "O trabalho ficou pronto, e provado.", partial: "Terminei o trabalho, mas falta conferir algo.", stuck: "Travei no trabalho e preciso de você.", paused: "Parei o trabalho por enquanto." }[kind];
+  if (!text) return;
+  setState(kind === "proven" ? "done" : "job", card(`${say(text)}<p class="note">${esc(why || goal)}</p><div class="acts"><button class="yes" type="button" data-job="${esc(id)}">Ver</button><button class="no" type="button" data-do="close">Agora não</button></div>`, kind === "proven" ? "done" : kind === "stuck" ? "trouble" : "waiting"));
+});
 function ended(end) {
   running = false; asking = false; saidUntil = 0; visitor = null;
   // Quem está escrevendo ou falando não é interrompido; o resultado fica no caderno.
@@ -207,8 +214,10 @@ faces.addEventListener("submit", (e) => {
 });
 island.addEventListener("click", (e) => {
   const what = e.target.closest("[data-do]")?.dataset.do;
+  const job = e.target.closest("[data-job]")?.dataset.job;
+  if (job) { invoke("open_companion", { view: `job:${job}` }).catch(fail); return idle(); }
   if (what === "stop") invoke("stop").catch(fail);
-  else if (what === "allow" || what === "deny") { asking = false; invoke("answer", { yes: what === "allow" }).catch(fail); if (running) thinking(); }
+  else if (what === "allow" || what === "deny") { asking = false; invoke("answer", { yes: what === "allow" }).catch(fail); running ? thinking() : idle(); }
   else if (what === "close") { if (asking) invoke("answer", { yes: false }).catch(fail); asking = false; leave(); }
   else if (what === "again") invoke("ask", { text: last }).catch(fail);
   else if (what === "type") write();

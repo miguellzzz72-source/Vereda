@@ -32,7 +32,17 @@
   const efforts = ["low", "medium", "high", "xhigh", "max"], soon = (hours) => new Date(Date.now() + hours * 36e5).toISOString();
   const claude = { plan: "pro", default_model: "Opus 5.6", models: [["opus", "Opus 5.6"], ["sonnet", "Sonnet 5.6"], ["haiku", "Haiku 5.5"]].map(([id, name]) => ({ id, name, efforts })), usage: [{ window_minutes: 300, used_percent: 39, resets_at: soon(2) }, { window_minutes: 10080, used_percent: 92, resets_at: soon(80) }] };
   const codex = { plan: "plus", usage: [{ window_minutes: 300, used_percent: 97, resets_at: 1767110000 }] };
+  const command = (line) => ({ command: line });
+  const stage = (title, progress, attempts = 0, proofs = ["npm test"]) => ({ title, order: "", proofs, progress, attempts });
+  const job = { id: "1", goal: "Colocar login com Google na loja, sem quebrar o login por e-mail", project: "D:\\projetos\\loja", autonomy: "copy", ways: { reviewer: null, max_usage: 80, max_minutes: null }, wishes: [], status: { kind: "working" }, replans: 0,
+    criteria: [["Quem usa Google entra em um clique", command("npm test -- google")], ["O login por e-mail funciona como antes", command("npm test")], ["Os erros aparecem em português claro", "review"]].map(([what, proof]) => ({ what, proof, found: "unchecked", seen: "" })),
+    stages: [stage("Entender o login de hoje", "done", 1), stage("Preparar o banco para contas do Google", "done", 2), stage("Fazer o login com Google", "doing", 2), stage("Colocar o botão nas telas", "todo"), stage("Conferir tudo junto", "todo")],
+    before: [{ line: "npm run lint", passed: false, tail: "" }], decisions: [{ what: "Quem já tem conta com o mesmo e-mail entra na mesma conta", why: "é o que a pessoa espera, e dá para desfazer" }], left: ["Criar a chave do Google para o site no ar"] };
+  let now = { id: "1", started: Date.now() / 1000 - 5040, order: "Dois testes falharam: o login por e-mail parou de guardar a sessão. Conserte isso sem mexer nos testes antigos.", doing: "Editando src/auth/session.ts" };
   const replies = {
+    jobs: () => ({ jobs: [job], now }),
+    job_diff: () => "diff --git a/src/auth/google.ts b/src/auth/google.ts\nnew file mode 100644\n--- /dev/null\n+++ b/src/auth/google.ts\n@@ -0,0 +1,2 @@\n+export const entrar = () => {\n+};\n",
+    pick_folder: () => "D:\\projetos\\loja",
     overview: () => ({ config: structuredClone(config), config_error: null, shortcut_problem: null, diary, running: false }),
     providers: () => [["claude_code", null, claude], ["codex", null, codex], ["open_code", null, {}], ["kiro", null, {}], ["grok", "Falta entrar na conta: rode `grok login` no terminal."]].map(([kind, problem, offer]) => ({ kind, problem, offer: { plan: null, default_model: null, models: [], usage: [], ...offer } })),
     links: () => ({ recipe: "{}", problem: null, programs: [["claude_code", "Claude Code", "on"], ["claude_desktop", "Claude, o app de conversa", "off"], ["codex", "Codex", "off"], ["open_code", "OpenCode", "elsewhere"], ["grok", "Grok", "not_installed"]].map(([program, name, state]) => ({ program, name, state, problem: null })) }),
@@ -57,6 +67,8 @@
     quem: () => document.querySelector("[data-recipe]").closest(".set").scrollIntoView({ block: "end" }),
     pensando: () => working(),
     dizendo: () => { working(); fire("trace", { event: { type: "said", text: "Vamos por partes." } }); },
+    plano: () => { now = null; job.status = { kind: "ready" }; job.stages.forEach((s) => { s.progress = "todo"; s.attempts = 0; }); fire("jobs"); },
+    feito: () => { now = null; job.status = { kind: "proven" }; job.stages.forEach((s) => { s.progress = "done"; }); job.criteria.forEach((c) => { c.found = "proven"; if (c.proof === "review") c.seen = "As três mensagens novas estão em src/auth/erros.ts."; }); fire("jobs"); },
     menu: () => document.querySelector("[data-menu]").click(),
     temas: () => document.querySelector(".settings .wardrobe").scrollIntoView({ block: "center" }),
     vazio: () => { diary.length = 0; fire("view", "diary"); },

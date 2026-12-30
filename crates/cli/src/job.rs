@@ -8,18 +8,12 @@ use async_trait::async_trait;
 use clap::{Args, Subcommand};
 use tokio::sync::Mutex;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
-use vereda_domain::ProviderKind;
 use vereda_foreman::{
-    Autonomy, Brain, ClaudeWorker, Copy, Event, Foreman, Job, Limits, Person, Question, Shelf,
-    Status, open,
+    Autonomy, Brain, Copy, Event, Foreman, Job, Limits, Person, Question, Shelf, Status, Team, open,
 };
-use vereda_providers::{ProviderAdapter, ProviderRegistry, ProviderSpec, discover};
+use vereda_providers::{ProviderRegistry, ProviderSpec};
 
 use crate::{desktop, run};
-
-/// Planejar e revisar pedem respostas longas.
-const THINKING: Duration = Duration::from_secs(900);
-const SILENCE: Duration = Duration::from_secs(180);
 
 #[derive(Debug, Subcommand)]
 pub enum JobCommand {
@@ -69,17 +63,6 @@ pub struct Ways {
     /// Quem revisa: claude_code, codex, open_code, kiro ou grok. Sem isto, ele escolhe.
     #[arg(long)]
     reviewer: Option<String>,
-}
-
-fn shelf() -> Result<Shelf, String> {
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .or_else(|| {
-            let home = std::env::var_os("HOME")?;
-            Some(PathBuf::from(home).join(".local").join("share"))
-        });
-    let base = base.ok_or("não achei a pasta de dados")?;
-    Ok(Shelf::new(base.join("Vereda").join("trabalhos")))
 }
 
 struct Terminal {
@@ -141,34 +124,14 @@ impl Person for Terminal {
     }
 }
 
-fn account(kind: ProviderKind) -> Result<Arc<dyn ProviderAdapter>, String> {
-    let settings = run::saved_config()?.provider;
-    let mut spec = match ProviderSpec::from_settings(&settings) {
-        // O modelo escolhido nos ajustes vale para a conta dele.
-        Some(spec) if spec.kind == kind => spec,
-        _ => ProviderSpec::new(kind),
-    };
-    spec.limits.turn = THINKING;
-    spec.limits.stall = SILENCE;
-    let built = ProviderRegistry::standard(desktop::secrets()).build(&spec);
-    built.map_err(|error| error.to_string())
-}
-
-/// Quem critica: de preferência outra conta, para um erro não passar pelo mesmo olho.
-async fn critic(
-    wanted: Option<&str>,
-    mind: &Arc<dyn ProviderAdapter>,
-) -> Result<Arc<dyn ProviderAdapter>, String> {
-    if let Some(name) = wanted {
-        let kind = serde_json::from_value(name.into());
-        return account(kind.map_err(|_| format!("não conheço {name}"))?);
-    }
-    if let Ok(other) = account(ProviderKind::Codex)
-        && other.readiness().await.is_ok()
-    {
-        return Ok(other);
-    }
-    Ok(Arc::clone(mind))
+async fn team(reviewer: Option<&str>) -> Result<Team, String> {
+    let kind =
+        |name: &str| serde_json::from_value(name.into()).map_err(|_| format!("não conheço {name}"));
+    let reviewer = reviewer.map(kind).transpose()?;
+    let chosen = ProviderSpec::from_settings(&run::saved_config()?.provider);
+    let registry = ProviderRegistry::standard(desktop::secrets());
+    let team = Team::gather(&registry, chosen, reviewer).await;
+    team.map_err(|error| error.to_string())
 }
 
 fn show_plan(job: &Job) {
@@ -187,26 +150,16 @@ fn show_plan(job: &Job) {
 
 async fn conduct(shelf: Shelf, parts: (Job, Copy), ways: Ways) -> Result<bool, String> {
     let id = parts.0.id.clone();
-    let mind = account(ProviderKind::ClaudeCode)?;
-    let critic = critic(ways.reviewer.as_deref(), &mind).await?;
-    let known = discover()
-        .into_iter()
-        .find(|one| one.kind == ProviderKind::ClaudeCode);
-    let program = known
-        .and_then(|one| one.executable)
-        .ok_or("o Claude Code não está instalado")?;
-    let config = run::saved_config()?.provider;
-    let own = config.kind == Some(ProviderKind::ClaudeCode);
-    let model = config.model.filter(|_| own).map(String::from);
+    let team = team(ways.reviewer.as_deref()).await?;
     let person = Arc::new(Terminal::new(ways.away));
     let limits = Limits {
         until: ways
             .max_minutes
             .map(|m| SystemTime::now() + Duration::from_secs(m * 60)),
-        usage: Some((Arc::clone(&mind), ways.max_usage)),
+        usage: Some((Arc::clone(&team.mind), ways.max_usage)),
     };
-    let worker = Box::new(ClaudeWorker::new(program, model, &parts.1.folder()));
-    let brain = Brain::new(Arc::clone(&mind), Arc::clone(&critic));
+    let worker = Box::new(team.worker(&parts.1.folder()));
+    let brain = Brain::new(Arc::clone(&team.mind), Arc::clone(&team.critic));
     let mut foreman = Foreman::new(parts, shelf, brain, worker, person.clone(), limits);
     eprintln!("Trabalho {id}, na cópia {}", foreman.folder().display());
 
@@ -225,8 +178,7 @@ async fn conduct(shelf: Shelf, parts: (Job, Copy), ways: Ways) -> Result<bool, S
         status = work => Some(status?),
         _ = tokio::signal::ctrl_c() => None,
     };
-    mind.shutdown().await;
-    critic.shutdown().await;
+    team.dismiss().await;
     let Some(status) = status else {
         eprintln!("\nParei. Para continuar: vereda job resume {id}");
         return Ok(false);
@@ -240,7 +192,7 @@ async fn conduct(shelf: Shelf, parts: (Job, Copy), ways: Ways) -> Result<bool, S
 }
 
 pub async fn handle(command: JobCommand) -> Result<bool, String> {
-    let shelf = shelf()?;
+    let shelf = Shelf::standard().map_err(|e| e.to_string())?;
     match command {
         JobCommand::New {
             goal,

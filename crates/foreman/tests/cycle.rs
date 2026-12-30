@@ -145,6 +145,8 @@ impl Worker for Hands {
 #[derive(Default)]
 struct Someone {
     answer: Option<bool>,
+    wishes: Mutex<Vec<String>>,
+    pause: bool,
     asked: Mutex<Vec<Question>>,
     events: Mutex<Vec<Event>>,
 }
@@ -158,6 +160,14 @@ impl Person for Someone {
 
     fn told(&self, event: Event) {
         self.events.lock().unwrap().push(event);
+    }
+
+    fn heard(&self) -> Vec<String> {
+        std::mem::take(&mut self.wishes.lock().unwrap())
+    }
+
+    fn wants_pause(&self) -> bool {
+        self.pause
     }
 }
 
@@ -342,4 +352,41 @@ async fn para_no_horario_e_uma_prova_perigosa_volta_a_quem_planejou() {
     let saved = world.shelf().load(&foreman.job().id).unwrap();
     assert_eq!(&saved, foreman.job());
     assert!(!saved.agreed().iter().any(|line| line.contains("push")));
+}
+
+#[tokio::test]
+async fn um_recado_no_meio_tambem_precisa_ser_provado() {
+    let world = World::new();
+    let someone = Arc::new(Someone {
+        wishes: Mutex::new(vec!["em azul".into()]),
+        ..Someone::default()
+    });
+    let truths = |second: bool| json!({"itens": [{"verdade": true}, {"verdade": second}]});
+    let hands = vec![Move::Write("a.txt", "1"), Move::Write("a.txt", "azul")];
+    let brain = [
+        plan(&[("Criar", "a.txt")]),
+        ok(),
+        truths(false),
+        ok(),
+        truths(true),
+    ];
+    let mut foreman = world.foreman(&brain, hands, someone).await;
+    assert_eq!(foreman.run().await.unwrap(), Status::Proven);
+    let job = foreman.job();
+    assert_eq!(job.wishes, ["em azul"]);
+    assert_eq!(
+        job.stages.len(),
+        2,
+        "o recado não atendido virou mais uma etapa"
+    );
+
+    let world = World::new();
+    let someone = Arc::new(Someone {
+        pause: true,
+        ..Someone::default()
+    });
+    let mut foreman = world
+        .foreman(&[plan(&[("Criar", "a.txt")])], Vec::new(), someone)
+        .await;
+    assert!(matches!(foreman.run().await.unwrap(), Status::Paused(_)));
 }

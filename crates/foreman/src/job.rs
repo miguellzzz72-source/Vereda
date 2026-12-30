@@ -4,6 +4,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use vereda_domain::ProviderKind;
 
 use crate::permit::Autonomy;
 
@@ -91,8 +92,23 @@ pub enum Status {
     Stuck(String),
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Ways {
+    pub reviewer: Option<ProviderKind>,
+    /// Percentual de uso da conta em que ele para.
+    pub max_usage: Option<u8>,
+    pub max_minutes: Option<u64>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Job {
+    /// Como a pessoa quis que fosse feito, para valer também ao continuar.
+    #[serde(default)]
+    pub ways: Ways,
+    /// Recados dados durante o trabalho. Valem tanto quanto o objetivo.
+    #[serde(default)]
+    pub wishes: Vec<String>,
     pub id: String,
     pub goal: String,
     pub project: PathBuf,
@@ -121,6 +137,29 @@ pub struct Job {
 }
 
 impl Job {
+    /// O pedido inteiro, com o que a pessoa acrescentou depois.
+    pub fn wanted(&self) -> String {
+        if self.wishes.is_empty() {
+            return self.goal.clone();
+        }
+        format!(
+            "{}\n\nPedido depois, e vale mais:\n- {}",
+            self.goal,
+            self.wishes.join("\n- ")
+        )
+    }
+
+    /// Um recado muda o que é "pronto": precisa ser provado como o resto.
+    pub fn wish(&mut self, text: String) {
+        self.criteria.push(Criterion {
+            what: text.clone(),
+            proof: Proof::Review,
+            found: Found::Unchecked,
+            seen: String::new(),
+        });
+        self.wishes.push(text);
+    }
+
     /// Linhas combinadas: o agente pode rodá-las sem perguntar.
     pub fn agreed(&self) -> Vec<String> {
         let checks = self.criteria.iter().filter_map(|one| match &one.proof {
@@ -208,6 +247,18 @@ pub struct Shelf {
 const FILE: &str = "trabalho.json";
 
 impl Shelf {
+    /// A mesma pasta para o app e para o terminal.
+    pub fn standard() -> std::io::Result<Self> {
+        let base = std::env::var_os("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .or_else(|| {
+                let home = std::env::var_os("HOME")?;
+                Some(PathBuf::from(home).join(".local").join("share"))
+            });
+        let base = base.ok_or_else(|| std::io::Error::other("não achei a pasta de dados"))?;
+        Ok(Self::new(base.join("Vereda").join("trabalhos")))
+    }
+
     pub fn new(root: PathBuf) -> Self {
         Self { root }
     }

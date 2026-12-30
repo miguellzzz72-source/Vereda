@@ -107,6 +107,13 @@ Os desenhos são grades de letras em `vereda.js`, `robots.js`, `mascot.js` e `sp
 quadro nasce de uma descrição curta da pose, e um quadro igual ao anterior não é redesenhado.
 Um pixel do desenho ocupa um número inteiro de pixels da tela.
 
+## Trabalhos
+
+"Novo trabalho" pergunta o mínimo: o resultado e a pasta. A mesma página conta a história inteira,
+do plano ao que foi provado, e só muda o que está nela conforme o trabalho anda. A caixa escura
+mostra a última ordem dada ao agente e o que ele faz agora. "Fica com você" é sempre o que só a
+pessoa pode fazer. No notch aparecem as perguntas e o aviso de fim, sem interromper quem está usando.
+
 ## Trilha
 
 À direita do caderno, morros em curvas de nível e uma trilha até os buritis. Ninguém sabe
