@@ -99,7 +99,7 @@ pub async fn use_own_key(
     if !matches!(key, Key::None) {
         wanted.api_key_ref = Some(SecretId::new(PLACE).map_err(|e| e.to_string())?);
     }
-    let vault = secrets()?;
+    let vault = secrets();
     if let Key::New(key) = &key {
         check(&wanted, Arc::new(InHand(key.clone()))).await?;
     } else {
@@ -131,7 +131,7 @@ pub async fn use_own_key(
 pub fn forget_unused(before: &ProviderSettings, now: &ProviderSettings) -> Result<(), String> {
     match (&before.api_key_ref, &now.api_key_ref) {
         (Some(place), None) if place.as_str() == PLACE => {
-            secrets()?.delete(place).map_err(|e| e.to_string())
+            secrets().delete(place).map_err(|e| e.to_string())
         }
         _ => Ok(()),
     }

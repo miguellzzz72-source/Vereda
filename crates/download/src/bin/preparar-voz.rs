@@ -9,7 +9,10 @@ use std::sync::atomic::AtomicBool;
 
 use vereda_download::{Bundle, DownloadError};
 
-const MANIFEST: &str = include_str!("../../sherpa-onnx.json");
+#[cfg(windows)]
+const MANIFEST: &str = include_str!("../../sherpa-onnx-windows.json");
+#[cfg(target_os = "linux")]
+const MANIFEST: &str = include_str!("../../sherpa-onnx-linux.json");
 
 fn prepare() -> Result<(), DownloadError> {
     let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");

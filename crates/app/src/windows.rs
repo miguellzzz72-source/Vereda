@@ -9,6 +9,11 @@ use tauri::{
     WebviewWindowBuilder,
 };
 
+#[cfg(target_os = "linux")]
+use vereda_platform_linux::Part;
+#[cfg(windows)]
+use vereda_platform_windows::Part;
+
 use crate::engine::{Engine, lock};
 
 const ISLAND: (f64, f64) = (680.0, 600.0);
@@ -75,16 +80,20 @@ fn guard(island: &WebviewWindow, cursor: &WebviewWindow) -> tauri::Result<()> {
     Ok(())
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 fn guard(_: &WebviewWindow, _: &WebviewWindow) -> tauri::Result<()> {
     Ok(())
 }
 
 /// Tira de vez a moldura, e o clique passa pela janela ou não.
+#[cfg(windows)]
 fn make_layer(window: &WebviewWindow, click_through: bool) -> Result<(), Box<dyn Error>> {
-    #[cfg(windows)]
     vereda_platform_windows::make_layer(window.hwnd()?.0 as isize, click_through)?;
-    #[cfg(not(windows))]
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn make_layer(window: &WebviewWindow, click_through: bool) -> Result<(), Box<dyn Error>> {
     window.set_ignore_cursor_events(click_through)?;
     Ok(())
 }
@@ -92,25 +101,39 @@ fn make_layer(window: &WebviewWindow, click_through: bool) -> Result<(), Box<dyn
 /// Recorta a janela no formato do desenho. Cada parte é `[x, y, largura, altura, raio]`
 /// em pontos. Fora dele, a janela não existe: nem fundo, nem clique.
 pub fn shape(window: &WebviewWindow, parts: &[[f64; 5]]) -> tauri::Result<()> {
-    #[cfg(windows)]
-    {
-        let scale = window.scale_factor()?;
-        // Arredonda para fora: melhor sobrar um pixel que cortar o desenho.
-        let part = |[x, y, w, h, r]: &[f64; 5]| {
-            let (left, top) = ((x * scale).floor(), (y * scale).floor());
-            vereda_platform_windows::Part {
-                x: left as i32,
-                y: top as i32,
-                width: (((x + w) * scale).ceil() - left) as i32,
-                height: (((y + h) * scale).ceil() - top) as i32,
-                radius: (r * scale).round() as i32,
-            }
-        };
-        let parts: Vec<_> = parts.iter().map(part).collect();
-        vereda_platform_windows::shape_layer(window.hwnd()?.0 as isize, &parts);
+    let scale = window.scale_factor()?;
+    // Arredonda para fora: melhor sobrar um pixel que cortar o desenho.
+    let part = |[x, y, w, h, r]: &[f64; 5]| {
+        let (left, top) = ((x * scale).floor(), (y * scale).floor());
+        Part {
+            x: left as i32,
+            y: top as i32,
+            width: (((x + w) * scale).ceil() - left) as i32,
+            height: (((y + h) * scale).ceil() - top) as i32,
+            radius: (r * scale).round() as i32,
+        }
+    };
+    let parts: Vec<_> = parts.iter().map(part).collect();
+    cut(window, &parts)
+}
+
+#[cfg(windows)]
+fn cut(window: &WebviewWindow, parts: &[Part]) -> tauri::Result<()> {
+    vereda_platform_windows::shape_layer(window.hwnd()?.0 as isize, parts);
+    Ok(())
+}
+
+/// Sem recorte (numa sessão Wayland, por exemplo) a janela fica inteira, mas o app abre
+/// e explica o que falta.
+#[cfg(target_os = "linux")]
+fn cut(window: &WebviewWindow, parts: &[Part]) -> tauri::Result<()> {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+    let handle = window.window_handle().map(|handle| handle.as_raw());
+    if let Ok(RawWindowHandle::Xlib(handle)) = handle {
+        let window = u32::try_from(handle.window).unwrap_or_default();
+        let _ = vereda_platform_linux::shape_layer(window, parts);
     }
-    #[cfg(not(windows))]
-    let _ = (window, parts);
     Ok(())
 }
 

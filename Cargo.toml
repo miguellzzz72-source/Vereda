@@ -31,6 +31,7 @@ vereda-download = { path = "crates/download" }
 vereda-update = { path = "crates/update" }
 vereda-voice = { path = "crates/voice" }
 vereda-platform-windows = { path = "crates/platform-windows" }
+vereda-platform-linux = { path = "crates/platform-linux" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

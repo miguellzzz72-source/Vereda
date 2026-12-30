@@ -300,6 +300,10 @@ fn abrir_interpretador_ou_executavel_sobe_o_risco() {
         "python3",
         "iTerm2",
         "cmd.",
+        "Console",
+        "org.gnome.Terminal",
+        "org.gnome.Console.desktop",
+        "xfce4-terminal",
     ] {
         let args = format!(r#"{{"name":"{name}"}}"#);
         assert_eq!(

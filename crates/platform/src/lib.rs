@@ -8,10 +8,13 @@ mod desktop;
 mod error;
 pub mod fake;
 mod input;
+pub mod reading;
 mod shielded;
 mod traits;
 
-pub use desktop::{BrowserTab, ClipboardContent, FileEntry, WindowOp, is_network_path};
+pub use desktop::{
+    BrowserTab, ClipboardContent, FOLDER_EXAMPLE, FileEntry, WindowOp, is_network_path,
+};
 pub use error::PlatformError;
 pub use input::{
     CaptureTarget, Frame, HeldKey, InputAction, LaunchTarget, MouseButton, Permission,

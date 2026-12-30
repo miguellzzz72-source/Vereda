@@ -7,7 +7,6 @@
 mod act;
 mod client;
 mod compact;
-mod ids;
 mod tabs;
 
 use std::collections::HashMap;
@@ -25,15 +24,17 @@ use crate::bounded::Worker;
 use crate::failure::backend;
 use crate::window;
 use client::{Client, require_access};
-use compact::{MAX_NODES, Raw};
-use ids::{Registry, WindowKey};
+use compact::MAX_NODES;
 pub(crate) use tabs::is_browser;
+use vereda_platform::reading::WindowKey;
 
 const READ_LIMIT: Duration = Duration::from_secs(6);
 const FOCUS_LIMIT: Duration = Duration::from_secs(3);
 /// Reler a janela e agir.
 const ACT_LIMIT: Duration = Duration::from_secs(10);
 const TABS_LIMIT: Duration = Duration::from_secs(5);
+
+type Registry = vereda_platform::reading::Registry<Vec<i32>>;
 
 pub(crate) struct Uia {
     worker: Worker<Client>,
@@ -67,18 +68,6 @@ fn target(id: WindowId) -> Result<HWND, PlatformError> {
     window::handle_of(id).ok_or(PlatformError::WindowNotFound)
 }
 
-fn node(raw: Raw, id: vereda_domain::ElementId) -> UiNode {
-    UiNode {
-        id,
-        role: raw.role,
-        name: raw.name,
-        value: raw.value,
-        bounds: raw.bounds,
-        state: raw.state,
-        capabilities: raw.capabilities,
-    }
-}
-
 fn scene(
     client: &Client,
     registry: &Mutex<Registry>,
@@ -99,11 +88,11 @@ fn scene(
         if keep.next_if_eq(&index).is_none() {
             continue;
         }
-        let count = repeats.entry(raw.runtime.clone()).or_default();
-        let id = registry.id(key, (raw.runtime.clone(), *count));
+        let count = repeats.entry(raw.key.clone()).or_default();
+        let id = registry.id(key, (raw.key.clone(), *count));
         *count += 1;
         if let Some(id) = id {
-            nodes.push(node(raw, id));
+            nodes.push(raw.into_node(id));
             elements.push(element);
         }
     }
@@ -153,8 +142,8 @@ impl Uia {
                 return Ok(None);
             };
             let key = (identity.id.0, identity.process_id);
-            let id = lock(&registry).id(key, (raw.runtime.clone(), 0));
-            Ok(id.map(|id| node(raw, id)))
+            let id = lock(&registry).id(key, (raw.key.clone(), 0));
+            Ok(id.map(|id| raw.into_node(id)))
         })
     }
 

@@ -211,10 +211,13 @@ impl Engine {
     }
 }
 
-#[cfg(windows)]
 fn desktop(config: &Config) -> Result<Arc<dyn DesktopPlatform>, String> {
     let exclusions = config.privacy.exclusions();
+    #[cfg(windows)]
     let backend = vereda_platform_windows::WindowsDesktop::new(exclusions.clone());
+    #[cfg(target_os = "linux")]
+    let backend =
+        vereda_platform_linux::LinuxDesktop::new(exclusions.clone()).map_err(|e| e.to_string())?;
     let shielded = Shielded::new(backend, exclusions);
     // Para ensaios: restringe tudo a um único programa.
     Ok(match std::env::var("VEREDA_ONLY_APP") {
@@ -223,19 +226,13 @@ fn desktop(config: &Config) -> Result<Arc<dyn DesktopPlatform>, String> {
     })
 }
 
-#[cfg(not(windows))]
-fn desktop(_: &Config) -> Result<Arc<dyn DesktopPlatform>, String> {
-    Err("este sistema ainda não é suportado".into())
-}
-
-#[cfg(windows)]
-pub fn secrets() -> Result<Arc<dyn SecretStore>, String> {
-    Ok(Arc::new(vereda_platform_windows::CredentialStore::default()))
-}
-
-#[cfg(not(windows))]
-pub fn secrets() -> Result<Arc<dyn SecretStore>, String> {
-    Err("este sistema ainda não é suportado".into())
+/// O cofre de segredos do sistema.
+pub fn secrets() -> Arc<dyn SecretStore> {
+    #[cfg(windows)]
+    let store = vereda_platform_windows::CredentialStore::default();
+    #[cfg(target_os = "linux")]
+    let store = vereda_platform_linux::SecretService;
+    Arc::new(store)
 }
 
 pub fn provider(config: &Config) -> Result<Arc<dyn ProviderAdapter>, String> {
@@ -249,7 +246,7 @@ pub fn provider(config: &Config) -> Result<Arc<dyn ProviderAdapter>, String> {
     spec.model = config.provider.model.clone();
     spec.base_url = config.provider.base_url.clone();
     spec.api_key = config.provider.api_key_ref.clone();
-    ProviderRegistry::standard(secrets()?)
+    ProviderRegistry::standard(secrets())
         .build(&spec)
         .map_err(|e| e.to_string())
 }

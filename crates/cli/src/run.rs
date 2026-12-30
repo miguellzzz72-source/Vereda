@@ -87,7 +87,7 @@ fn adapter(config: &Config) -> Result<Arc<dyn ProviderAdapter>, String> {
     spec.model = config.provider.model.clone();
     spec.base_url = config.provider.base_url.clone();
     spec.api_key = config.provider.api_key_ref.clone();
-    ProviderRegistry::standard(desktop::secrets()?)
+    ProviderRegistry::standard(desktop::secrets())
         .build(&spec)
         .map_err(|e| e.to_string())
 }
@@ -175,7 +175,7 @@ pub fn discover() -> bool {
 }
 
 pub async fn providers() -> Result<bool, String> {
-    let registry = ProviderRegistry::standard(desktop::secrets()?);
+    let registry = ProviderRegistry::standard(desktop::secrets());
     let mut any = false;
     for kind in [
         ProviderKind::ClaudeCode,

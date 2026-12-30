@@ -34,8 +34,12 @@ impl ToolHandler for LaunchApp {
 
     fn escalation(&self) -> Option<RiskTier> {
         let first = self.name.split_whitespace().next().unwrap_or_default();
-        let shell = |name: &str| SHELLS.contains(&name) || name.contains("powershell");
-        (shell(&compact(&self.name)) || shell(&compact(first))).then_some(RiskTier::Consequential)
+        // `org.gnome.Terminal` também é um terminal.
+        let names = [self.name.as_str(), first].into_iter();
+        let mut names = names.chain(self.name.split('.')).map(compact);
+        names
+            .any(|name| SHELLS.contains(&name.as_str()) || name.contains("powershell"))
+            .then_some(RiskTier::Consequential)
     }
 
     fn run(&self, context: &ToolContext<'_>) -> Result<Outcome, ToolError> {
@@ -56,26 +60,36 @@ fn compact(name: &str) -> String {
     letters.trim_end_matches(char::is_numeric).to_owned()
 }
 
-/// Programas em que um texto vira comando, com os nomes que o Windows mostra em
+/// Programas em que um texto vira comando, com os nomes que cada sistema mostra em
 /// português, inglês, espanhol, francês e alemão.
 const SHELLS: &[&str] = &[
     "alacritty",
     "bash",
+    "blackbox",
     "cmd",
     "commandprompt",
     "conhost",
+    "console",
+    "cosmicterm",
     "cscript",
     "debian",
+    "deepinterminal",
     "editordelregistro",
     "editordoregistro",
     "eingabeaufforderung",
     "executar",
+    "foot",
+    "ghostty",
     "gitbash",
     "gnometerminal",
+    "guake",
     "invitedecommandes",
     "iterm",
+    "kgx",
     "kitty",
     "konsole",
+    "lxterminal",
+    "mateterminal",
     "mintty",
     "msbuild",
     "mshta",
@@ -86,9 +100,11 @@ const SHELLS: &[&str] = &[
     "osascript",
     "perl",
     "promptdecomando",
+    "ptyxis",
     "pwsh",
     "python",
     "pythonw",
+    "qterminal",
     "regedit",
     "registrierungseditor",
     "registryeditor",
@@ -96,16 +112,27 @@ const SHELLS: &[&str] = &[
     "ruby",
     "run",
     "rundll",
+    "rxvt",
     "sh",
     "símbolodelsistema",
     "terminal",
+    "terminator",
+    "terminology",
+    "tilda",
+    "tilix",
     "ubuntu",
+    "urxvt",
     "wezterm",
     "windowsterminal",
     "wscript",
     "wsl",
     "wt",
+    "xfce4terminal",
+    "xfceterminal",
+    "xfterm",
     "xterm",
+    "xterminalemulator",
+    "yakuake",
     "zsh",
     "éditeurduregistre",
 ];

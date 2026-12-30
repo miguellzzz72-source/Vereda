@@ -1,0 +1,25 @@
+{
+  "name": "sherpa-onnx",
+  "downloads": [
+    {
+      "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-linux-x64-shared-no-tts-lib.tar.bz2",
+      "bytes": 10496079,
+      "sha256": "dcf27991f0c4becbc631087df6bb7459ebd9a87cbf7d92d5fbd4c77a7ba61293",
+      "packed": true
+    }
+  ],
+  "files": [
+    {
+      "name": "libonnxruntime.so",
+      "path": "lib/libonnxruntime.so",
+      "bytes": 27026609,
+      "sha256": "4b3607aebd1784b26b6f9b20e4bd974c7ab8287043e4d095cb7d2cb40b5e566e"
+    },
+    {
+      "name": "libsherpa-onnx-c-api.so",
+      "path": "lib/libsherpa-onnx-c-api.so",
+      "bytes": 7299880,
+      "sha256": "a01f09f095921f3c920d4ab9034d91a8517970741eac6e818fbb8385ce921a3f"
+    }
+  ]
+}

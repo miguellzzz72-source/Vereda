@@ -16,34 +16,64 @@ const MAX_WINDOWS: usize = 64;
 const MAX_IDS: usize = 8_000;
 
 /// Janela e processo: o número da janela sozinho é reaproveitado.
-pub(super) type WindowKey = (u64, u32);
+pub type WindowKey = (u64, u32);
 
-/// Identidade de um elemento e, se ela se repetir, a posição entre os iguais.
-pub(super) type ElementKey = (Vec<i32>, u32);
-
-#[derive(Default)]
-struct Known {
-    ids: HashMap<ElementKey, u32>,
+struct Known<K> {
+    /// A identidade que o sistema dá e, se ela se repetir, a posição entre os iguais.
+    ids: HashMap<(K, u32), u32>,
     last_id: u32,
     digest: Option<u64>,
     generation: u64,
     used: u64,
 }
 
-#[derive(Default)]
-pub(super) struct Registry {
-    windows: HashMap<WindowKey, Known>,
+impl<K> Default for Known<K> {
+    fn default() -> Self {
+        Self {
+            ids: HashMap::new(),
+            last_id: 0,
+            digest: None,
+            generation: 0,
+            used: 0,
+        }
+    }
+}
+
+/// `K` é a identidade que o sistema dá a um elemento enquanto ele existe.
+pub struct Registry<K> {
+    windows: HashMap<WindowKey, Known<K>>,
     generation: u64,
     clock: u64,
     /// Chave sorteada por execução: uma página não consegue fabricar uma tela
     /// diferente com o mesmo resumo.
     hasher: RandomState,
-    tabs: HashMap<(WindowKey, Vec<i32>), u64>,
+    tabs: HashMap<(WindowKey, K), u64>,
     last_tab: u64,
 }
 
-impl Registry {
-    fn window(&mut self, key: WindowKey) -> &mut Known {
+impl<K> Default for Registry<K> {
+    fn default() -> Self {
+        Self {
+            windows: HashMap::new(),
+            generation: 0,
+            clock: 0,
+            hasher: RandomState::new(),
+            tabs: HashMap::new(),
+            last_tab: 0,
+        }
+    }
+}
+
+impl<K> std::fmt::Debug for Registry<K> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Registry")
+            .field("generation", &self.generation)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<K: Clone + Eq + Hash> Registry<K> {
+    fn window(&mut self, key: WindowKey) -> &mut Known<K> {
         self.clock += 1;
         if self.windows.len() >= MAX_WINDOWS && !self.windows.contains_key(&key) {
             let oldest = self.windows.iter().min_by_key(|(_, known)| known.used);
@@ -56,7 +86,8 @@ impl Registry {
         known
     }
 
-    pub(super) fn id(&mut self, window: WindowKey, element: ElementKey) -> Option<ElementId> {
+    /// O número curto do elemento, novo ou já conhecido.
+    pub fn id(&mut self, window: WindowKey, element: (K, u32)) -> Option<ElementId> {
         let known = self.window(window);
         let number = match known.ids.get(&element) {
             Some(number) => *number,
@@ -70,7 +101,7 @@ impl Registry {
     }
 
     /// A mesma geração se nada mudou desde a última leitura; senão, uma nova.
-    pub(super) fn generation(
+    pub fn generation(
         &mut self,
         window: WindowKey,
         info: &WindowInfo,
@@ -89,7 +120,7 @@ impl Registry {
     }
 
     /// Esquece elementos que sumiram, se já são muitos.
-    pub(super) fn trim(&mut self, window: WindowKey, nodes: &[UiNode]) {
+    pub fn trim(&mut self, window: WindowKey, nodes: &[UiNode]) {
         let known = self.window(window);
         if known.ids.len() > MAX_IDS {
             known
@@ -98,21 +129,23 @@ impl Registry {
         }
     }
 
-    pub(super) fn tab(&mut self, window: WindowKey, runtime: Vec<i32>) -> u64 {
+    /// O número da aba, novo ou já conhecido.
+    pub fn tab(&mut self, window: WindowKey, element: K) -> u64 {
         let last = &mut self.last_tab;
-        *self.tabs.entry((window, runtime)).or_insert_with(|| {
+        *self.tabs.entry((window, element)).or_insert_with(|| {
             *last += 1;
             *last
         })
     }
 
-    pub(super) fn find_tab(&self, id: u64) -> Option<(WindowKey, Vec<i32>)> {
+    /// A janela e a identidade da aba com este número.
+    pub fn find_tab(&self, id: u64) -> Option<(WindowKey, K)> {
         let found = self.tabs.iter().find(|(_, known)| **known == id);
         found.map(|(key, _)| key.clone())
     }
 
     /// Só as abas que ainda existem; os números não voltam a ser usados.
-    pub(super) fn keep_tabs(&mut self, alive: &[u64]) {
+    pub fn keep_tabs(&mut self, alive: &[u64]) {
         self.tabs.retain(|_, id| alive.contains(id));
     }
 
@@ -183,7 +216,7 @@ mod tests {
 
     #[test]
     fn geracao_so_muda_quando_algo_visivel_muda() {
-        let mut registry = Registry::default();
+        let mut registry = Registry::<u8>::default();
         let first = registry.generation(A, &info(), &[node()]);
         assert_eq!(registry.generation(A, &info(), &[node()]), first);
         let mut last = first;
@@ -210,7 +243,7 @@ mod tests {
 
     #[test]
     fn voltar_ao_conteudo_antigo_tambem_e_uma_mudanca() {
-        let mut registry = Registry::default();
+        let mut registry = Registry::<u8>::default();
         let first = registry.generation(A, &info(), &[node()]);
         let second = registry.generation(A, &info(), &[]);
         let third = registry.generation(A, &info(), &[node()]);
@@ -219,14 +252,14 @@ mod tests {
 
     #[test]
     fn numero_de_janela_reaproveitado_nao_repete_geracao() {
-        let mut registry = Registry::default();
+        let mut registry = Registry::<u8>::default();
         let old = registry.generation(A, &info(), &[node()]);
         assert!(registry.generation(B, &info(), &[node()]) > old);
     }
 
     #[test]
     fn janela_esquecida_volta_com_geracao_maior() {
-        let mut registry = Registry::default();
+        let mut registry = Registry::<u8>::default();
         let old = registry.generation(A, &info(), &[node()]);
         for other in 0..100 {
             registry.generation((100 + other, 1), &info(), &[]);

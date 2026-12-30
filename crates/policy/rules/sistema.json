@@ -96,7 +96,9 @@
     "mintty", "putty", "alacritty", "wezterm-gui", "kitty", "konsole", "xterm",
     "gnome-terminal-server", "terminal", "iterm2", "tabby", "hyper", "gnome-terminal", "wsl",
     "ubuntu", "debian", "powershell_ise", "conemu", "conemu64", "cmder", "warp", "ghostty",
-    "rio", "securecrt", "mobaxterm", "tilix", "terminator", "lxterminal", "xfce4-terminal"
+    "rio", "securecrt", "mobaxterm", "tilix", "terminator", "lxterminal", "xfce4-terminal",
+    "ptyxis", "kgx", "gnome-console", "foot", "urxvt", "rxvt", "mate-terminal", "qterminal",
+    "terminology", "deepin-terminal", "yakuake", "guake", "tilda", "cosmic-term", "blackbox"
   ],
   "file_managers": [
     "explorer", "finder", "nautilus", "org.gnome.nautilus", "dolphin", "thunar", "nemo",

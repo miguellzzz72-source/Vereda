@@ -167,11 +167,11 @@ impl Client {
             if walked.nodes.len() >= MAX_VISITED || late {
                 break;
             }
-            let node = read(&element, parent, &mut text_reads);
-            if is_chrome(node.kind) {
+            if is_chrome(kind_of(&element)) {
                 continue;
             }
-            if !node.runtime.is_empty() && !seen.insert(node.runtime.clone()) {
+            let node = read(&element, parent, &mut text_reads);
+            if !node.key.is_empty() && !seen.insert(node.key.clone()) {
                 continue;
             }
             let index = walked.nodes.len();
@@ -284,6 +284,11 @@ fn document_text(element: &IUIAutomationElement) -> Option<String> {
     Some(clip(&text, MAX_VALUE))
 }
 
+fn kind_of(element: &IUIAutomationElement) -> i32 {
+    // SAFETY: a propriedade está no pedido de cache e o elemento é desta thread.
+    unsafe { element.CachedControlType() }.unwrap_or_default().0
+}
+
 pub(super) fn patterns(element: &IUIAutomationElement) -> Patterns {
     let expands = flag(element, UIA_IsExpandCollapsePatternAvailablePropertyId);
     let state = number(element, UIA_ExpandCollapseExpandCollapseStatePropertyId);
@@ -305,9 +310,8 @@ pub(super) fn read(
 ) -> Raw {
     let patterns = patterns(element);
     // SAFETY: as propriedades estão no pedido de cache e o elemento é desta thread.
-    let (kind, name, bounds, enabled, focused, offscreen, password) = unsafe {
+    let (name, bounds, enabled, focused, offscreen, password) = unsafe {
         (
-            element.CachedControlType().unwrap_or_default().0,
             element.CachedName().unwrap_or_default(),
             element.CachedBoundingRectangle().unwrap_or_default(),
             element.CachedIsEnabled().unwrap_or_default().as_bool(),
@@ -319,7 +323,7 @@ pub(super) fn read(
             element.CachedIsPassword(),
         )
     };
-    let role = role(kind, patterns);
+    let role = role(kind_of(element), patterns);
     // Sem resposta, um campo de texto conta como senha.
     let protected = password.map_or(role == vereda_domain::Role::TextField, |p| p.as_bool());
     let value = if protected {
@@ -334,7 +338,6 @@ pub(super) fn read(
     };
     Raw {
         parent,
-        kind,
         role,
         name: clip(&name, MAX_NAME),
         value: value.filter(|v| !v.is_empty() || role == vereda_domain::Role::TextField),
@@ -347,7 +350,7 @@ pub(super) fn read(
             checked: checked(element, role, patterns),
         },
         capabilities: patterns.capabilities(),
-        runtime: runtime_id(element),
+        key: runtime_id(element),
     }
 }
 

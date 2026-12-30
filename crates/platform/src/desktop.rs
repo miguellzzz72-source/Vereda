@@ -50,6 +50,13 @@ impl fmt::Debug for BrowserTab {
     }
 }
 
+/// Como se escreve uma pasta neste sistema, para servir de exemplo.
+pub const FOLDER_EXAMPLE: &str = if cfg!(windows) {
+    r"C:\Users\Ana\Documents\"
+} else {
+    "/home/ana/Documentos/"
+};
+
 /// `true` para compartilhamentos (`\\servidor\pasta`) e caminhos de dispositivo
 /// (`\\?\`, `\\.\`, `\??\`). Só abrir um compartilhamento já pode entregar a senha do
 /// Windows a quem o controla.
