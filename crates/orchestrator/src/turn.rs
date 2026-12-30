@@ -84,7 +84,7 @@ impl Session {
         self.look().await;
         self.prepare_message().await;
         self.maintain_conversation().await;
-        if self.bus.has_commands() {
+        if self.bus.needs_attention() {
             return Ok(TurnEnd::Continue);
         }
         self.revision.0 += 1;

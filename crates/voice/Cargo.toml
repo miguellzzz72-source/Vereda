@@ -1,0 +1,23 @@
+[package]
+name = "vereda-voice"
+description = "Voz: microfone, detecção de fala e reconhecimento, tudo nesta máquina."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+vereda-download.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+cpal = "0.18"
+# Fixo: as DLLs em `third-party` são exatamente desta versão.
+sherpa-onnx = { version = "=2.0.4", default-features = false, features = ["shared"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

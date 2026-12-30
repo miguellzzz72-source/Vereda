@@ -114,12 +114,12 @@ pub fn shape(window: &WebviewWindow, parts: &[[f64; 5]]) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Abre a ilha para digitar.
+/// Abre a ilha para ouvir, ou para digitar se a voz estiver desligada.
 pub fn call_island(app: &AppHandle) {
     if let Some(island) = app.get_webview_window("island") {
         let _ = island.show();
         let _ = island.set_focus();
-        let _ = app.emit_to("island", "call", ());
+        let _ = app.emit_to("island", "call", crate::voice::is_on(app));
     }
 }
 

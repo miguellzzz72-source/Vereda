@@ -1,0 +1,23 @@
+[package]
+name = "vereda-download"
+description = "Baixa, confere e instala arquivos de tamanho e SHA-256 conhecidos."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+bzip2 = "0.6"
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "native-tls", "system-proxy"] }
+sha2 = "0.11"
+tar = { version = "0.4", default-features = false }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

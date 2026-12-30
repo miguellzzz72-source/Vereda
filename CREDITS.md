@@ -7,3 +7,8 @@ foi copiado.
 
 **Fontes**, sob a SIL Open Font License 1.1 (https://openfontlicense.org): Newsreader,
 Hanken Grotesk e JetBrains Mono.
+
+**Voz.** O reconhecimento usa o modelo Parakeet TDT 0.6B v3, da NVIDIA, sob a CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/), convertido para ONNX de 8 bits pelo projeto
+sherpa-onnx. A detecção de fala usa o Silero VAD (MIT). Os dois rodam com o sherpa-onnx 2.0.4
+(Apache 2.0) e o ONNX Runtime (MIT). O app baixa os modelos só quando a pessoa liga a voz.

@@ -1,6 +1,6 @@
 // A janela principal: caderno, ajustes e boas-vindas, com os dados do motor.
 const root = $("companion");
-let recording = false, data = null, view = new URLSearchParams(location.search).get("janela") || "diary", chosenId = null, known = null, problem = "";
+let recording = false, data = null, view = new URLSearchParams(location.search).get("janela") || "diary", chosenId = null, known = null, voice = null, problem = "";
 const nest = (level, pose = "idle") => `<canvas class="px oven" data-pose="${pose}" data-nest="${level}" role="img" aria-label="Ninho em construção"></canvas>`;
 const PROVIDERS = { claude_code: "Claude Code", codex: "Codex", open_code: "OpenCode" };
 const providerOf = () => PROVIDERS[data.config.provider.kind] || "Claude Code";
@@ -40,18 +40,28 @@ function providerRows() {
     return setRow(PROVIDERS[p.kind], p.problem ? esc(p.problem) : "Instalado e com conta conectada.", act);
   }).join("");
 }
+const mb = (bytes) => Math.round(bytes / 1048576);
+function voiceRows() {
+  if (!voice) return '<p class="set">Conferindo a voz…</p>';
+  const ask = voice.installed ? setRow("Pedir falando", "Chamar abre o microfone. Para escrever, é só começar a digitar.", toggle("Pedir falando", "speech.enabled"))
+    : voice.installing ? setRow("Pedir falando", `<span id="voice-progress">${esc(voice.progress || "Baixando…")}</span>`, '<button class="quiet" type="button" data-voice="cancel_voice_install">Cancelar</button>')
+    : setRow("Pedir falando", `Baixa ${mb(voice.download)} MB uma vez só. Depois funciona sem internet.`, '<button class="quiet" type="button" data-voice="install_voice">Baixar e ligar</button>');
+  const names = [...new Set([...voice.microphones, data.config.speech.microphone].filter(Boolean))];
+  return ask + setRow("Microfone", names.length ? "Qual deles ouve você." : "Nenhum encontrado. Conecte um e abra os ajustes de novo.", `<select id="mics" aria-label="Microfone"><option value="">Padrão do sistema</option>${names.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("")}</select>`);
+}
 function settings() {
   const warn = problem || (data.config_error ? `Não consegui ler sua configuração, então nada será gravado: ${data.config_error}` : "");
   return `${side()}<div class="view settings"><h1>Ajustes</h1>${warn ? `<p class="warn">${esc(warn)}</p>` : ""}
     <h2 style="margin-top:0">O que sai do seu computador</h2><p>Só o necessário para o modelo entender o pedido, e só durante uma tarefa.</p>
-    ${setRow("O texto do pedido", "É o que você escreveu.", '<span class="fixed">Sempre sai</span>')}
+    ${setRow("O texto do pedido", "É o que você escreveu ou disse. O som da sua voz não sai.", '<span class="fixed">Sempre sai</span>')}
     ${setRow("Os textos e botões da janela", "Sem isto, ele não sabe onde agir.", toggle("Textos da janela", "privacy.send_ui_tree"))}
     ${setRow("Capturas da tela", "Ajudam em desenho, jogos e páginas sem texto.", toggle("Capturas da tela", "privacy.send_screenshots"))}
     ${setRow("Gerenciadores de senha", "Ele não lê, não fotografa e não digita neles.", toggle("Bloquear gerenciadores de senha", "privacy.block_password_managers"))}
     <h2>Quem pensa</h2><p>Usa a assinatura que você já tem.</p>${providerRows()}
+    <h2>Voz</h2><p>Você fala e ele escreve o pedido. O som é entendido aqui mesmo e não é guardado.</p>${voiceRows()}
     <h2>Jeito de agir</h2><p>Mais calma ajuda em computadores e programas lentos.</p>
     ${setRow("Ritmo", "Quanto esperar a tela assentar entre um gesto e outro.", choice("latency", { instant: "Instantâneo", balanced: "Equilibrado", careful: "Cuidadoso" }))}
-    ${setRow("Chamar", recording ? "Aperte as teclas juntas, como Alt e Q. Esc desiste." : esc(data.shortcut_problem || "Abre o notch para você escrever, em qualquer programa."), `${recording ? "" : keyCaps(data.config.hotkeys.talk)}<button class="quiet" type="button" data-record>${recording ? "Esperando…" : "Mudar"}</button>`)}
+    ${setRow("Chamar", recording ? "Aperte as teclas juntas, como Alt e Q. Esc desiste." : esc(data.shortcut_problem || "Abre o notch para você pedir, em qualquer programa."), `${recording ? "" : keyCaps(data.config.hotkeys.talk)}<button class="quiet" type="button" data-record>${recording ? "Esperando…" : "Mudar"}</button>`)}
     ${setRow("Parar tudo", "Vale enquanto uma tarefa está em andamento.", keyCaps(data.config.hotkeys.stop))}
     <h2>Na tela</h2><p>O que aparece enquanto você trabalha.</p>
     ${setRow("Tema do caderno", "Papel de dia, carvão à noite.", choice("interface.theme", { system: "Do sistema", light: "Claro", dark: "Escuro" }))}
@@ -76,6 +86,7 @@ function paintView(keep) {
   root.classList.toggle("solo", view === "welcome");
   root.innerHTML = { diary, settings, welcome }[view]();
   if ($("mascots")) $("mascots").value = chosen;
+  if ($("mics")) $("mics").value = data.config.speech.microphone || "";
   if (!keep) return;
   root.querySelectorAll(".log details").forEach((d, i) => { d.open = !!open[i]; });
   const next = root.querySelector(".page, .settings"); if (next) next.scrollTop = top;
@@ -84,7 +95,12 @@ function paintView(keep) {
 async function refresh(keep = true) { data = await invoke("overview"); paintView(keep); }
 async function open(next) {
   view = next; problem = ""; recording = false; await refresh(false);
-  if (view !== "diary") { known = await invoke("providers"); paintView(true); }
+  if (view === "diary") return;
+  await Promise.all([
+    invoke("providers").then((found) => { known = found; }),
+    invoke("voice_state").then((found) => { voice = { ...found, progress: voice?.progress }; }),
+  ]);
+  paintView(true);
 }
 let soon = 0;
 const live = () => { if (view === "diary" && !soon) soon = setTimeout(() => { soon = 0; refresh().catch(fail); }, 150); };
@@ -107,6 +123,7 @@ root.addEventListener("click", (e) => {
   else if (d.toggle) save((c) => { const keys = d.toggle.split("."), last = keys.pop(), o = keys.reduce((x, k) => x[k], c); o[last] = !o[last]; }).catch(fail);
   else if (d.set) save((c) => { const keys = d.set.split("."), last = keys.pop(); keys.reduce((x, k) => x[k], c)[last] = d.value; }).catch(fail);
   else if (d.provider) save((c) => { c.provider = { kind: d.provider, model: null, base_url: null, api_key_ref: null }; }).catch(fail);
+  else if (d.voice) invoke(d.voice).then(async () => { voice = await invoke("voice_state"); paintView(true); }).catch((error) => { problem = String(error); paintView(true); });
   else if ("record" in d) { recording = !recording; paintView(true); }
   else if (d.copy) { const entry = current(); navigator.clipboard.writeText(d.copy === "md" ? markdown(entry) : JSON.stringify(entry, null, 2)).then(() => { b.textContent = "Copiado"; }).catch(fail); }
   else if ("start" in d) save((c) => { c.provider.kind ||= "claude_code"; }).then(() => { if (problem) return open("settings"); return open("diary").then(() => invoke("call_island")); }).catch(fail);
@@ -127,6 +144,7 @@ addEventListener("keydown", (e) => {
 }, true);
 const wear = (who) => { chosen = who; localStorage.setItem("mascote", who); };
 root.addEventListener("change", (e) => {
+  if (e.target.id === "mics") return save((c) => { c.speech.microphone = e.target.value || null; }).catch(fail);
   if (e.target.id !== "mascots") return;
   if (e.target.value !== "minha") return wear(e.target.value);
   e.target.value = chosen; $("file").value = ""; $("file").click();
@@ -141,5 +159,12 @@ $("file").onchange = (e) => {
   if (e.target.files[0]) reader.readAsDataURL(e.target.files[0]);
 };
 for (const name of ["began", "trace", "gesture", "ended", "question_closed"]) on(name, live);
+on("voice_install", async (step) => {
+  if (!voice) return;
+  if (step.kind === "downloading") voice.progress = `Baixando: ${mb(step.done)} de ${mb(step.total)} MB.`;
+  else if (step.kind === "preparing") voice.progress = "Conferindo os arquivos…";
+  else { problem = step.text || ""; voice = await invoke("voice_state"); return refresh().catch(fail); }
+  if ($("voice-progress")) $("voice-progress").textContent = voice.progress;
+});
 on("view", (next) => open(next).catch(fail));
 open(view).catch(fail);

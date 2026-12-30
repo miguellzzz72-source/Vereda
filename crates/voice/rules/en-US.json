@@ -1,0 +1,29 @@
+{
+  "language": "en-US",
+  "courtesy": ["please", "claude", "now", "hey", "ok", "okay"],
+  "commands": [
+    {
+      "action": "stop",
+      "phrases": [
+        "stop", "stop it", "stop that", "stop everything", "cancel", "cancel that", "never mind",
+        "nevermind", "forget it", "abort"
+      ]
+    },
+    {
+      "action": "hide",
+      "phrases": ["hide", "hide the panel", "hide panel", "close the panel", "go away", "minimize"]
+    },
+    {
+      "action": "scroll_down",
+      "phrases": ["scroll down", "page down", "go down", "scroll down the page"]
+    },
+    {
+      "action": "scroll_up",
+      "phrases": ["scroll up", "page up", "go up", "scroll up the page"]
+    },
+    {
+      "action": "close_tab",
+      "phrases": ["close tab", "close the tab", "close this tab"]
+    }
+  ]
+}

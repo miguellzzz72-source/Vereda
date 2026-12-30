@@ -148,7 +148,7 @@ impl Session {
         origin: StepOrigin,
         stage: Stage,
     ) -> Flow {
-        if self.bus.has_commands() {
+        if self.bus.needs_attention() {
             return Flow::Halted(Halt::Interrupted);
         }
         let prepared = match Prepared::from_step(raw) {
@@ -228,7 +228,7 @@ impl Session {
                 }
                 refusal => return self.refuse(plan, key, raw.tool, &refusal.to_string()),
             }
-            if self.bus.has_commands() {
+            if self.bus.needs_attention() {
                 return Flow::Halted(Halt::Interrupted);
             }
         }

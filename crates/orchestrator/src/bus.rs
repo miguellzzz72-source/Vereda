@@ -3,12 +3,16 @@
 use std::collections::VecDeque;
 use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use tokio::sync::Notify;
-use tokio::time::Instant;
+use tokio::time::{Instant, timeout};
 use vereda_domain::{RunEvent, RunId, TraceRecord};
 
 use crate::gate::{CancelHandle, ExecutionGate};
+
+/// Mais que a fala mais longa que a voz aceita.
+const HOLD_LIMIT: Duration = Duration::from_secs(90);
 
 /// Recebe os eventos da execução. O núcleo nunca escreve o estado da interface:
 /// ela, o log e o trace são projeções daqui.
@@ -52,6 +56,14 @@ struct Trace {
 struct Inbox {
     open: bool,
     commands: VecDeque<Command>,
+    /// A pessoa está falando: nada anda até ela terminar.
+    held: bool,
+}
+
+impl Inbox {
+    fn needs_attention(&self) -> bool {
+        self.held || !self.commands.is_empty()
+    }
 }
 
 /// Une os dois sentidos: comandos entram, eventos saem.
@@ -123,7 +135,7 @@ impl EventBus {
     pub(crate) fn open(&self) {
         *self.inbox() = Inbox {
             open: true,
-            commands: VecDeque::new(),
+            ..Inbox::default()
         };
     }
 
@@ -134,7 +146,7 @@ impl EventBus {
     /// Fecha se nada chegou. Assim uma correção dita no último instante não se perde.
     pub(crate) fn close_if_quiet(&self) -> bool {
         let mut inbox = self.inbox();
-        inbox.open = !inbox.commands.is_empty();
+        inbox.open = inbox.needs_attention();
         !inbox.open
     }
 
@@ -142,16 +154,38 @@ impl EventBus {
         self.inbox().commands.drain(..).collect()
     }
 
-    pub(crate) fn has_commands(&self) -> bool {
-        !self.inbox().commands.is_empty()
+    /// Há um comando à espera, ou a pessoa está falando.
+    pub(crate) fn needs_attention(&self) -> bool {
+        self.inbox().needs_attention()
     }
 
-    /// Termina quando há um comando à espera. Não o retira.
+    /// Termina quando a execução precisa parar para ouvir. Não retira nada.
     pub(crate) async fn signal(&self) {
-        while !self.has_commands() {
-            // A permissão do `Notify` cobre um comando que chegue entre as duas linhas.
+        while !self.needs_attention() {
+            // A permissão do `Notify` cobre o que chegar entre as duas linhas.
             self.arrived.notified().await;
         }
+    }
+
+    pub(crate) fn is_held(&self) -> bool {
+        self.inbox().held
+    }
+
+    /// Espera a pessoa terminar de falar. Se ela sumir, a execução segue.
+    pub(crate) async fn released(&self) {
+        let quiet = async {
+            while self.is_held() {
+                self.arrived.notified().await;
+            }
+        };
+        if timeout(HOLD_LIMIT, quiet).await.is_err() {
+            self.inbox().held = false;
+        }
+    }
+
+    fn release(&self) {
+        self.inbox().held = false;
+        self.arrived.notify_one();
     }
 
     /// Enfileira e levanta a barreira no gate sob o mesmo bloqueio: quem retirar o
@@ -162,6 +196,8 @@ impl EventBus {
             return Err(SteerError::NotRunning);
         }
         inbox.commands.push_back(command);
+        // Era isto que se esperava ouvir.
+        inbox.held = false;
         barrier();
         drop(inbox);
         self.arrived.notify_one();
@@ -192,6 +228,20 @@ impl RunHandle {
     /// O usuário mudou ou completou o pedido atual. A tarefa continua a mesma.
     pub fn correct(&self, text: &str) -> Result<(), SteerError> {
         self.redirect(Command::Correct(request(text)?))
+    }
+
+    /// Para as mãos enquanto a pessoa fala. O próximo comando, ou descartar o valor
+    /// devolvido, solta a execução.
+    pub fn hold(&self) -> Result<Held, SteerError> {
+        let mut inbox = self.bus.inbox();
+        if !inbox.open {
+            return Err(SteerError::NotRunning);
+        }
+        inbox.held = true;
+        let _ = self.gate.correct_intent();
+        drop(inbox);
+        self.bus.arrived.notify_one();
+        Ok(Held(Arc::clone(&self.bus)))
     }
 
     /// Faz `text` agora e depois volta à tarefa atual.
@@ -233,6 +283,17 @@ impl RunHandle {
             // A execução lê a cerca de novo antes do próximo turno.
             let _ = self.gate.correct_intent();
         })
+    }
+}
+
+/// Uma execução parada à espera do que a pessoa está dizendo.
+#[derive(Debug)]
+#[must_use = "descartar solta a execução na hora"]
+pub struct Held(Arc<EventBus>);
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        self.0.release();
     }
 }
 

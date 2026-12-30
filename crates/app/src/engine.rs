@@ -13,7 +13,7 @@ use vereda_config::{Config, ConfigStore};
 use vereda_domain::{ProviderKind, SecretStore, TraceRecord, WindowIdentity};
 use vereda_orchestrator::gate::ExecutionGate;
 use vereda_orchestrator::{
-    ExtractiveCompactor, Failure, Outcome, RunHandle, Session, SessionParts, SessionSettings,
+    ExtractiveCompactor, Failure, Held, Outcome, RunHandle, Session, SessionParts, SessionSettings,
 };
 use vereda_platform::{DesktopPlatform, Shielded};
 use vereda_policy::{RuleSet, consent_channel};
@@ -116,11 +116,16 @@ impl Shared {
         });
     }
 
+    /// A área de trabalho protegida e a janela em que a pessoa está.
+    pub fn target(&self) -> Option<(Arc<dyn DesktopPlatform>, WindowIdentity)> {
+        let platform = lock(&self.platform).clone()?;
+        let front = lock(&self.front).clone()?;
+        Some((platform, front))
+    }
+
     /// Devolve a frente ao programa em que a pessoa estava.
     pub fn give_back(&self) {
-        let platform = lock(&self.platform).clone();
-        let front = lock(&self.front).clone();
-        if let (Some(platform), Some(front)) = (platform, front) {
+        if let Some((platform, front)) = self.target() {
             // Se a janela sumiu, fica a que o sistema escolher.
             let _ = platform.focus_window(&front);
         }
@@ -132,14 +137,14 @@ pub struct Engine {
     orders: UnboundedSender<Order>,
 }
 
-fn config_path() -> Result<PathBuf, String> {
+pub fn config_folder() -> Result<PathBuf, String> {
     let base = std::env::var_os("APPDATA").ok_or("não achei a pasta de configuração")?;
-    Ok(PathBuf::from(base).join("Vereda").join("config.json"))
+    Ok(PathBuf::from(base).join("Vereda"))
 }
 
 impl Engine {
     pub fn start(app: AppHandle) -> Result<Self, String> {
-        let store = ConfigStore::new(config_path()?);
+        let store = ConfigStore::new(config_folder()?.join("config.json"));
         let (config, config_error) = match store.load() {
             Ok(loaded) => (loaded.config, None),
             Err(error) => (Config::default(), Some(error.to_string())),
@@ -187,6 +192,11 @@ impl Engine {
         self.orders
             .send(Order::Ask(text))
             .map_err(|_| "o motor parou".to_owned())
+    }
+
+    /// Para as mãos enquanto a pessoa fala, se houver algo em andamento.
+    pub fn hold(&self) -> Option<Held> {
+        lock(&self.shared.handle).as_ref()?.hold().ok()
     }
 
     pub fn stop(&self) {

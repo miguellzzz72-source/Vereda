@@ -6,6 +6,7 @@ mod engine;
 mod keys;
 mod shown;
 mod stage;
+mod voice;
 mod windows;
 
 use tauri::menu::{Menu, MenuItem};
@@ -65,9 +66,15 @@ fn main() {
             commands::overview,
             commands::save_config,
             commands::providers,
+            commands::listen,
+            commands::stop_listening,
+            commands::voice_state,
+            commands::install_voice,
+            commands::cancel_voice_install,
         ])
         .setup(|app| {
             let app = app.handle();
+            app.manage(voice::Voice::default());
             app.manage(Engine::start(app.clone())?);
             windows::open(app)?;
             tray(app)?;

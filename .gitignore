@@ -6,3 +6,4 @@
 .tmp/
 proptest-regressions/
 crates/app/gen/
+/third-party

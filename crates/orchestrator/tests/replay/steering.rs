@@ -87,6 +87,56 @@ async fn corrigir_no_meio_redireciona_sem_reiniciar() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn enquanto_a_pessoa_fala_nada_acontece_e_a_correcao_vale() {
+    let mut world = play([cut_short(), reply(steps(&[click(MUTE)])), done("ok")]);
+    let handle = world.handle.clone();
+    let provider = Arc::clone(&world.provider);
+    let report = world
+        .run_while("ligue o negrito", SOON, move |_| {
+            let held = handle.hold().unwrap();
+            tokio::spawn(async move {
+                let before = provider.turns().len();
+                tokio::time::sleep(Duration::from_secs(20)).await;
+                assert_eq!(
+                    provider.turns().len(),
+                    before,
+                    "falou com o modelo no meio da fala"
+                );
+                handle.correct("não, silencie a conversa").unwrap();
+                drop(held);
+            });
+        })
+        .await;
+    assert!(is_completed(&report.outcome));
+    assert_eq!((world.presses(BOLD), world.presses(MUTE)), (1, 1));
+    assert!(world.heard(1).contains("não, silencie a conversa"));
+    // Soltar depois da correção não interrompe o turno que ela começou.
+    assert_eq!(world.turns().len(), 3);
+}
+
+#[tokio::test(start_paused = true)]
+async fn se_nada_foi_dito_a_execucao_continua_sozinha() {
+    let mut world = play([cut_short(), reply(steps(&[click(MUTE)])), done("ok")]);
+    let report = world
+        .run_while("silencie", SOON, |handle| drop(handle.hold().unwrap()))
+        .await;
+    assert!(is_completed(&report.outcome));
+    assert_eq!(world.presses(MUTE), 1);
+    assert!(world.handle.hold().is_err(), "não há execução para segurar");
+}
+
+#[tokio::test(start_paused = true)]
+async fn uma_fala_esquecida_nao_prende_a_execucao_para_sempre() {
+    let mut world = play([cut_short(), done("ok")]);
+    let mut kept = None;
+    let report = world
+        .run_while("teste", SOON, |handle| kept = handle.hold().ok())
+        .await;
+    assert!(is_completed(&report.outcome));
+    drop(kept);
+}
+
+#[tokio::test(start_paused = true)]
 async fn corrigir_derruba_a_aprovacao_pendente() {
     let script = [reply(steps(&[click(SEND)])), done("Não enviei")];
     let mut world = Setup::answering([Answer::Silence]).play(script);

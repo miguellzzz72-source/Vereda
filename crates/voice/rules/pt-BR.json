@@ -1,0 +1,46 @@
+{
+  "language": "pt-BR",
+  "courtesy": ["por favor", "por gentileza", "claude", "agora", "aí", "pode", "vai"],
+  "commands": [
+    {
+      "action": "stop",
+      "phrases": [
+        "pare", "para", "parar", "para tudo", "pare tudo", "para já", "chega", "cancela", "cancele",
+        "cancelar", "deixa", "deixa pra lá", "deixa para lá", "esquece", "interrompe", "interrompa"
+      ],
+      "sounds_like": ["party", "parry", "pari", "parei"]
+    },
+    {
+      "action": "hide",
+      "phrases": [
+        "esconda o painel", "esconde o painel", "esconder o painel", "esconda", "esconde",
+        "some daqui", "feche o painel", "fecha o painel", "minimiza", "minimize"
+      ]
+    },
+    {
+      "action": "scroll_down",
+      "phrases": [
+        "role para baixo", "rola para baixo", "rolar para baixo", "role pra baixo", "rola pra baixo",
+        "desce", "desça", "desce a página", "desça a página", "desce a tela", "mais para baixo",
+        "mais pra baixo"
+      ],
+      "sounds_like": ["rhe para baixo", "re para baixo", "rolha para baixo", "roli para baixo"]
+    },
+    {
+      "action": "scroll_up",
+      "phrases": [
+        "role para cima", "rola para cima", "rolar para cima", "role pra cima", "rola pra cima",
+        "sobe", "suba", "sobe a página", "suba a página", "sobe a tela", "mais para cima",
+        "mais pra cima"
+      ],
+      "sounds_like": ["rhe para cima", "re para cima", "rolha para cima", "roli para cima"]
+    },
+    {
+      "action": "close_tab",
+      "phrases": [
+        "feche a aba", "fecha a aba", "fechar a aba", "feche esta aba", "fecha esta aba",
+        "fecha essa aba", "feche essa aba", "feche a guia", "fecha a guia"
+      ]
+    }
+  ]
+}

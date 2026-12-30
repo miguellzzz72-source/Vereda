@@ -46,6 +46,8 @@ As três são livres (SIL OFL 1.1) e vão embutidas em `crates/app/ui/fonts`.
 |---|---|---|
 | Repouso | pílula com o nome | pisca e respira |
 | Escrevendo | pílula larga com o campo | levanta os braços |
+| Ouvindo | "Ouvindo…" e cinco barras que seguem o volume da voz; o texto entra no lugar conforme é entendido | levanta os braços |
+| Entendido | pílula com a frase, por um instante | levanta os braços |
 | Pensando | cinco barras terracota pulsam ao lado do estado | desvia o olhar |
 | Falando | cartão, texto escrito aos poucos | fala |
 | Agindo | pílula com o gesto e um bloco por ação feita | alterna os pés |
@@ -55,6 +57,19 @@ As três são livres (SIL OFL 1.1) e vão embutidas em `crates/app/ui/fonts`.
 
 Em repouso ela tem 34 px de altura e fica a 5 px do topo. Fora do desenho da
 ilha, o clique passa para o programa de baixo.
+
+## A voz
+
+Com a voz ligada, o atalho de chamar abre o microfone; de novo, fecha. Começar a digitar
+troca para o campo sem perder a primeira letra, e clicar na ilha sempre abre o campo.
+Falar no meio de uma tarefa a segura até a frase terminar, e a frase vira correção.
+
+"Pare", "esconda o painel", "role para baixo" e "feche a aba" são atendidos na hora, sem o
+modelo. As frases de cada língua ficam em `crates/voice/rules`. Um arquivo no mesmo formato
+em `%APPDATA%\Vereda\idiomas` acrescenta outra língua, que também precisa constar em
+`languages` na configuração.
+
+O som é entendido nesta máquina, não é gravado e não sai dela. Só o texto vai ao provedor.
 
 ## Mascote
 

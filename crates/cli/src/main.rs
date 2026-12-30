@@ -3,6 +3,7 @@
 mod desktop;
 mod run;
 mod terminal;
+mod voice;
 
 use std::process::ExitCode;
 
@@ -27,6 +28,10 @@ enum Command {
     },
     /// Confere quais CLIs logadas estão prontas, sem gastar cota do modelo.
     Providers,
+    /// Transcreve um WAV (16 bits, mono, 16 kHz) com o modelo local.
+    TestStt(voice::SttArgs),
+    /// Ouve uma frase no microfone e mostra o que entendeu.
+    TestMic(voice::MicArgs),
 }
 
 #[tokio::main]
@@ -35,6 +40,8 @@ async fn main() -> ExitCode {
         Command::Run(args) => run::run(args).await,
         Command::UiaDump { only_app } => run::uia_dump(only_app.as_deref()),
         Command::Providers => run::providers().await,
+        Command::TestStt(args) => voice::stt(&args),
+        Command::TestMic(args) => voice::mic(&args),
     };
     match result {
         Ok(true) => ExitCode::SUCCESS,

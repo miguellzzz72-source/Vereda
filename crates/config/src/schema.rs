@@ -133,6 +133,11 @@ pub struct Interface {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Speech {
+    /// Com a voz ligada, o atalho de chamar abre o microfone. Desligada até a pessoa
+    /// ligar e baixar o modelo.
+    pub enabled: bool,
+    /// O nome do microfone; sem valor, usa o padrão do sistema.
+    pub microphone: Option<String>,
     /// Pasta absoluta dos modelos locais; sem valor, usa a pasta de dados do app.
     pub model_dir: Option<PathBuf>,
 }

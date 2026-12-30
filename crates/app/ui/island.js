@@ -7,7 +7,7 @@ const card = (html, pose) => ({ kind: "card", pose, html: `<header><b>${NAME}</b
 const text = (value, cls = "") => `<p class="serif line ${cls}">${esc(value)}</p>`;
 const say = (value, caret) => `<p class="say ${value.length > 130 ? "long scroll" : ""}"><span data-say>${esc(value)}</span>${caret ? '<i class="caret"></i>' : ""}</p>`;
 
-let running = false, done = 0, last = "", label = "", saidUntil = 0, later = 0, asking = false, version = 0, draft = "";
+let running = false, done = 0, last = "", label = "", saidUntil = 0, later = 0, asking = false, version = 0, draft = "", missed = null;
 
 function setState(id, face, width) {
   const old = [...faces.children].filter((el) => !el.inert);
@@ -53,6 +53,7 @@ const blocks = () => `<span class="blocks">${"<i></i>".repeat(Math.min(done, 6))
 
 // Escrever: um pedido novo, ou uma mudança no que está em andamento.
 function write() {
+  if (hearing()) invoke("stop_listening").catch(fail);
   const hint = running ? "Mudou de ideia? Escreva aqui" : "O que você quer que eu faça?";
   const el = setState("typing", pill(`<form data-form><input maxlength="8000" autocomplete="off" spellcheck="false" aria-label="${hint}" placeholder="${hint}"><button class="book" type="button" data-do="book" aria-label="Abrir o caderno" title="Abrir o caderno"><span aria-hidden="true"></span></button>${goKey}</form>`, "listening"), 366);
   const field = el.querySelector("input");
@@ -60,16 +61,57 @@ function write() {
   field.focus();
 }
 const drafting = () => island.dataset.state === "typing" && !!draft.trim();
-// O atalho abre o campo; de novo, com ele vazio, fecha.
-function call() {
+// O atalho abre o microfone, ou o campo sem a voz ligada; de novo, fecha.
+function call(voice) {
   if (asking) return faces.lastElementChild.querySelector("[data-do=deny]")?.focus();
-  if (island.dataset.state !== "typing") return write();
+  if (hearing()) return hush();
+  if (island.dataset.state !== "typing") return voice ? hear() : write();
   draft ? faces.lastElementChild.querySelector("input").focus() : leave();
 }
 const wave = '<span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>';
+
+// Ouvir: as barras seguem a voz, e o texto aparece conforme é entendido.
+const hearing = () => island.dataset.state === "listening";
+const tail = (value) => value.length > 46 ? `…${value.slice(-45).trimStart()}` : value;
+function hear() {
+  missed = null;
+  setState("listening", pill(text("Ouvindo…") + wave.replace("wave", "wave live"), "listening"));
+  invoke("listen").catch(fail);
+}
+function hush() { invoke("stop_listening").catch(fail); unheard(""); }
+// Depois da escuta, volta ao que estava acontecendo.
+function unheard(value) {
+  island.dataset.state = "heard";
+  invoke("give_back").catch(fail);
+  if (missed) return ended(missed);
+  if (running) return thinking();
+  if (!value) return idle();
+  setState("heard", pill(text(value), "idle")); rest(1500);
+}
+function heard(v) {
+  const face = faces.lastElementChild;
+  if (v.kind === "trouble") {
+    missed = null;
+    return setState("trouble", card(`${say("Não consegui ouvir.")}<p class="note">${esc(v.text)}</p><div class="acts"><button class="yes" type="button" data-do="type">Escrever</button><button class="no" type="button" data-do="settings">Abrir os ajustes</button></div>`, "trouble"));
+  }
+  if (!hearing()) return;
+  if (v.kind === "level") face.style.setProperty("--level", v.value.toFixed(2));
+  else if (v.kind === "partial") { face.querySelector(".line").textContent = tail(v.text); fit(face); }
+  else if (v.kind === "understanding") {
+    face.querySelector(".wave").classList.remove("live");
+    const line = face.querySelector(".line");
+    if (line.textContent === "Ouvindo…") { line.textContent = "Entendendo…"; fit(face); }
+  }
+  else if (v.kind === "said") {
+    // O que ele entendeu fica à vista antes de a tarefa andar.
+    setState("understood", pill(text(tail(v.text)), "listening"));
+    saidUntil = Date.now() + 1200; if (running) calmly(thinking);
+  }
+  else unheard(v.kind === "did" ? v.text : "Não ouvi nada.");
+}
 const thinking = () => setState("thinking", pill(text("Pensando…") + wave + stopKey, "thinking"));
 function acting() { setState("acting", pill(text(label) + blocks() + stopKey, "acting")); }
-const busyElsewhere = () => island.dataset.state === "typing" || asking;
+const busyElsewhere = () => island.dataset.state === "typing" || hearing() || asking;
 
 // O que o modelo diz fica na tela tempo de ler, mesmo que ele já esteja agindo.
 function calmly(show) {
@@ -94,7 +136,13 @@ function speak(value) {
 }
 
 on("call", call);
-on("began", (request) => { running = true; done = 0; last = request; saidUntil = 0; thinking(); });
+on("voice", heard);
+on("began", (request) => {
+  running = true; done = 0; last = request;
+  if (hearing()) invoke("stop_listening").catch(fail);
+  if (island.dataset.state === "understood") return calmly(thinking);
+  saidUntil = 0; thinking();
+});
 on("gesture", (g) => { label = g.label; calmly(acting); });
 on("trace", ({ event: e }) => {
   if (e.type === "said") speak(e.text);
@@ -103,15 +151,18 @@ on("trace", ({ event: e }) => {
   else if (e.type === "model_slow" && !busyElsewhere()) setState("slow", card(`${say("O modelo está demorando.")}<p class="note">Já são ${Math.round(e.waited_ms / 1000)} segundos. Pode esperar ou parar.</p><div class="acts"><button class="no" type="button" data-do="stop">Parar</button></div>`, "thinking"));
 });
 on("question", (q) => {
+  if (hearing()) invoke("stop_listening").catch(fail);
   asking = true;
   const where = [q.window, q.app].filter(Boolean).map(esc).join(", em ");
   setState("waiting", card(`${say(`Posso ${q.action}?`)}<div class="paper scroll">${where ? `Em ${where}` : "No seu computador"}<small>${esc(q.details)}</small></div>${q.reasons.length ? `<p class="note">${esc(q.reasons.map((r) => r[0].toUpperCase() + r.slice(1)).join(". "))}.</p>` : ""}<div class="acts"><button class="yes" type="button" data-do="allow">Pode fazer</button><button class="no" type="button" data-do="deny">Não faça</button></div>`, "waiting"));
 });
 on("question_closed", () => { if (!asking) return; asking = false; if (running) thinking(); });
-on("ended", (end) => {
+function ended(end) {
   running = false; asking = false; saidUntil = 0;
-  // Quem está escrevendo não é interrompido; o resultado fica no caderno.
+  // Quem está escrevendo ou falando não é interrompido; o resultado fica no caderno.
   if (drafting()) return;
+  if (hearing()) { missed = end; return; }
+  missed = null;
   if (end.kind === "completed") { setState("done", end.text ? card(say(end.text), "done") : pill(text("Pronto."), "done")); return rest(Math.min(14000, 4000 + end.text.length * 45)); }
   if (end.kind === "question") {
     setState("asked", card(`${say(end.text)}<form data-form><input maxlength="8000" autocomplete="off" aria-label="Sua resposta" placeholder="Sua resposta">${goKey}</form>`, "waiting"));
@@ -121,7 +172,8 @@ on("ended", (end) => {
   const again = '<button class="yes" type="button" data-do="again">Tentar de novo</button>', choose = '<button class="no" type="button" data-do="settings">Abrir os ajustes</button>';
   const note = { auth: "Entre de novo na conta do provedor e tente outra vez.", quota: "Espere ela voltar ou escolha outro provedor.", stalled: "Tente explicar de outro jeito." }[end.kind] || end.text;
   setState("trouble", card(`${say(ENDINGS[end.kind] || ENDINGS.failed)}<p class="note">${esc(note)}</p><div class="acts">${again}${choose}</div>`, "trouble"));
-});
+}
+on("ended", ended);
 
 faces.addEventListener("submit", (e) => {
   e.preventDefault();
@@ -136,12 +188,19 @@ island.addEventListener("click", (e) => {
   else if (what === "allow" || what === "deny") { asking = false; invoke("answer", { yes: what === "allow" }).catch(fail); if (running) thinking(); }
   else if (what === "close") { if (asking) invoke("answer", { yes: false }).catch(fail); asking = false; leave(); }
   else if (what === "again") invoke("ask", { text: last }).catch(fail);
+  else if (what === "type") write();
   else if (what === "settings") { invoke("open_companion", { view: "settings" }).catch(fail); idle(); }
   else if (what === "book") { invoke("open_companion", { view: "diary" }).catch(fail); running ? thinking() : idle(); }
   else if (!e.target.closest("form") && island.dataset.kind === "pill" && island.dataset.state !== "typing" && !asking) write();
 });
 // Sair do campo devolve o teclado ao programa em que a pessoa estava.
 function leave() { running ? thinking() : idle(); invoke("give_back").catch(fail); }
+addEventListener("keydown", (e) => {
+  if (!hearing()) return;
+  if (e.key === "Escape") { e.stopImmediatePropagation(); hush(); }
+  // Começar a digitar troca a voz pelo teclado, sem perder a primeira letra.
+  else if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); draft = e.key === " " ? "" : e.key; write(); }
+});
 addEventListener("keydown", (e) => { if (e.key === "Escape") { if (island.dataset.state === "typing") { draft = ""; leave(); } else if (running) invoke("stop").catch(fail); else idle(); } });
 addEventListener("blur", () => {
   const field = faces.lastElementChild?.querySelector("input");

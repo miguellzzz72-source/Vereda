@@ -255,11 +255,17 @@ impl Session {
                 }
                 continue;
             }
+            if self.bus.is_held() {
+                self.bus.released().await;
+                continue;
+            }
             let outcome = match self.turn(fence).await {
                 Ok(TurnEnd::Continue) => continue,
                 Ok(TurnEnd::Over(outcome)) => outcome,
                 Err(failure) => return Outcome::Failed(failure),
             };
+            // Terminou enquanto a pessoa falava: o que ela disser ainda vale.
+            self.bus.released().await;
             let ends_run = matches!(outcome, Outcome::NeedsUser { .. } | Outcome::Cancelled)
                 || !self.agenda.has_paused();
             if ends_run {
@@ -269,7 +275,7 @@ impl Session {
                 }
                 continue;
             }
-            if self.bus.has_commands() {
+            if self.bus.needs_attention() {
                 continue;
             }
             self.finish_task(&outcome, tasks);

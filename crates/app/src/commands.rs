@@ -8,7 +8,7 @@ use vereda_config::Config;
 use vereda_domain::ProviderKind;
 
 use crate::engine::{Engine, Entry, lock, provider};
-use crate::{keys, windows};
+use crate::{keys, voice, windows};
 
 const MAX_REQUEST: usize = 8_000;
 
@@ -158,4 +158,32 @@ pub async fn providers(engine: State<'_, Engine>) -> Result<Vec<Availability>, S
         found.push(Availability { kind, problem });
     }
     Ok(found)
+}
+
+/// Abre o microfone. Só a ilha, que mostra que está ouvindo, pode pedir.
+#[tauri::command]
+pub fn listen(app: AppHandle, window: WebviewWindow) {
+    if window.label() == "island" {
+        voice::start(&app);
+    }
+}
+
+#[tauri::command]
+pub fn stop_listening(app: AppHandle) {
+    voice::stop(&app);
+}
+
+#[tauri::command]
+pub async fn voice_state(app: AppHandle) -> Result<voice::VoiceState, String> {
+    voice::state(&app)
+}
+
+#[tauri::command]
+pub fn install_voice(app: AppHandle) -> Result<(), String> {
+    voice::install(&app)
+}
+
+#[tauri::command]
+pub fn cancel_voice_install(app: AppHandle) {
+    voice::cancel_install(&app);
 }

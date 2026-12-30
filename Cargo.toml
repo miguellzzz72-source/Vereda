@@ -25,6 +25,8 @@ vereda-stream = { path = "crates/stream" }
 vereda-orchestrator = { path = "crates/orchestrator" }
 vereda-tools = { path = "crates/tools" }
 vereda-providers = { path = "crates/providers" }
+vereda-download = { path = "crates/download" }
+vereda-voice = { path = "crates/voice" }
 vereda-platform-windows = { path = "crates/platform-windows" }
 
 [workspace.lints.rust]
@@ -35,3 +37,9 @@ missing_debug_implementations = "warn"
 all = { level = "warn", priority = -1 }
 unwrap_used = "warn"
 expect_used = "warn"
+
+# Conferir centenas de megabytes sem otimização levaria minutos.
+[profile.dev.package.sha2]
+opt-level = 3
+[profile.dev.package.libbz2-rs-sys]
+opt-level = 3

@@ -29,7 +29,7 @@ mod state;
 mod steps;
 mod turn;
 
-pub use bus::{RunHandle, StatusPublisher, SteerError};
+pub use bus::{Held, RunHandle, StatusPublisher, SteerError};
 pub use compact::{CompactError, Compactor, ExtractiveCompactor, ModelCompactor};
 pub use consent::{ConsentPrompt, ConsentView};
 pub use outcome::{Failure, Outcome, RunReport, TaskReport};

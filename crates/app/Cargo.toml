@@ -21,6 +21,7 @@ vereda-platform.workspace = true
 vereda-policy.workspace = true
 vereda-providers.workspace = true
 vereda-orchestrator.workspace = true
+vereda-voice.workspace = true
 async-trait = "0.1"
 serde.workspace = true
 serde_json.workspace = true

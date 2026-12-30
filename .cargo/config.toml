@@ -1,0 +1,5 @@
+# A biblioteca de voz vem de `cargo run -p vereda-download --bin preparar-voz`, que
+# confere o SHA-256.
+# Sem esta linha, o pacote a baixaria durante a compilação sem conferir nada.
+[env]
+SHERPA_ONNX_LIB_DIR = { value = "third-party/sherpa-onnx", relative = true }
