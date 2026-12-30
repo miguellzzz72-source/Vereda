@@ -42,16 +42,22 @@ registra em \"escolhas\". Só vai em \"falta_a_pessoa\" o que depende de conta, 
 publicação. Os comandos rodam na raiz do projeto, sem baixar nada nem sair dela.";
 
 const REVIEW: &str = "\
-Revise o trabalho de outro agente numa etapa. Procure o que está errado, o que a etapa pedia e \
-não foi feito, o que quebrou, e testes afrouxados para passar (em \"testes_mexidos\" estão os \
-que já existiam e mudaram). Ignore gosto pessoal. Responda {\"aprovado\":true|false,\
-\"problemas\":[\"o que está errado, onde e o que acontece por causa disso\"]}. Aprove quando não \
-houver problema que a pessoa sentiria.";
+Revise o trabalho de outro agente nesta etapa, e só nela: as outras já foram ou ainda serão \
+feitas. Os fatos em \"provas\" foram rodados por quem conduz e são verdade. \"mudancas\" é \
+completo: o que não aparece ali não mudou. Procure comportamento errado, algo que a etapa pedia \
+e falta, algo que quebrou, e testes afrouxados para passar (\"testes_mexidos\" traz os que já \
+existiam e mudaram; acrescentar a eles não é afrouxar). Responda {\"problemas\":[{\"o_que\":\"o que \
+está errado, onde e o que acontece por causa disso\",\"grave\":true|false}]}. É grave só o que a \
+pessoa sentiria ao usar, ou o que deixa de cumprir o pedido dela. Gosto, redação, organização e \
+falta de mais testes não são graves. Sem problemas, responda a lista vazia.";
 
 const CORRECT: &str = "\
 A etapa não passou. Descubra a causa provável pelo que as provas mostram e escreva a próxima \
 ordem ao agente. Se as correções anteriores não funcionaram, mude de abordagem em vez de \
-insistir. Não peça para afrouxar provas. Responda {\"ordem\":\"...\"}.";
+insistir. Não peça para afrouxar provas. Responda {\"ordem\":\"...\"}. Quando todas as provas \
+passaram e só a revisão reclama, confira a reclamação: o revisor também erra. Se ela for falsa, \
+não couber nesta etapa ou não mudar nada para a pessoa, responda {\"aceitar\":\"por que a \
+reclamação não procede\"} e a etapa será aceita como está.";
 
 const REPLAN: &str = "\
 Uma etapa falhou várias vezes, e a cópia voltou ao ponto de antes dela. Replaneje o que falta, \
@@ -61,7 +67,8 @@ não houver caminho sem a pessoa, responda {\"travou\":\"o que impede e o que el
 
 const FINISH: &str = "\
 O trabalho acabou. Diga se cada item de \"itens\" é verdade, olhando as mudanças e as provas. Só \
-marque como verdade o que você consegue apontar nas mudanças. Responda {\"itens\":[{\"verdade\":\
+marque como verdade o que se sustenta nelas. \"mudancas\" é completo: um arquivo que não aparece \
+ficou como era, e isso prova que não mudou. Responda {\"itens\":[{\"verdade\":\
 true|false,\"visto\":\"o que mostra isso, em uma frase\"}]}, na mesma ordem e quantidade.";
 
 const JUDGE: &str = "\
@@ -114,14 +121,21 @@ struct PlanReply {
 
 #[derive(Debug, Deserialize)]
 struct ReviewReply {
-    aprovado: bool,
-    #[serde(default)]
-    problemas: Vec<String>,
+    problemas: Vec<Problem>,
 }
 
 #[derive(Debug, Deserialize)]
+struct Problem {
+    o_que: String,
+    #[serde(default)]
+    grave: bool,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
 struct Order {
     ordem: String,
+    aceitar: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -149,6 +163,19 @@ pub(crate) struct Plan {
     pub(crate) stages: Vec<Stage>,
     pub(crate) decisions: Vec<Decision>,
     pub(crate) left: Vec<String>,
+}
+
+pub(crate) enum Next {
+    Order(String),
+    /// A crítica não procede, por este motivo.
+    Accept(String),
+}
+
+/// O que o crítico achou: o que barra e o que é só observação.
+#[derive(Debug, Default)]
+pub(crate) struct Critique {
+    pub(crate) serious: Vec<String>,
+    pub(crate) minor: Vec<String>,
 }
 
 pub(crate) enum Replan {
@@ -329,7 +356,7 @@ impl Brain {
         Err(BrainError::Format("não chegou a um plano".into()))
     }
 
-    /// O que o crítico achou de uma etapa. Vazio é aprovado.
+    /// O que o crítico achou de uma etapa.
     pub(crate) async fn review(
         &self,
         goal: &str,
@@ -337,22 +364,22 @@ impl Brain {
         diff: &str,
         proofs: &[Check],
         tests: &[String],
-    ) -> Result<Vec<String>, BrainError> {
+    ) -> Result<Critique, BrainError> {
         let data = json!({"objetivo": goal, "etapa": stage.title, "ordem": stage.order,
             "mudancas": diff, "provas": checks(proofs), "testes_mexidos": tests});
         let mut talk = vec![Message::user(data.to_string())];
-        let reply: ReviewReply = ask(&*self.critic, REVIEW, &mut talk, |reply: &ReviewReply| {
-            if !reply.aprovado && reply.problemas.is_empty() {
-                return Err("se não aprovou, diga os problemas".into());
-            }
-            Ok(())
-        })
-        .await?;
-        Ok(if reply.aprovado {
-            Vec::new()
-        } else {
-            reply.problemas
-        })
+        let reply: ReviewReply =
+            ask(&*self.critic, REVIEW, &mut talk, |_: &ReviewReply| Ok(())).await?;
+        let mut critique = Critique::default();
+        for problem in reply.problemas {
+            let place = if problem.grave {
+                &mut critique.serious
+            } else {
+                &mut critique.minor
+            };
+            place.push(problem.o_que);
+        }
+        Ok(critique)
     }
 
     pub(crate) async fn correct(
@@ -360,7 +387,7 @@ impl Brain {
         goal: &str,
         stage: &Stage,
         tried: &[Attempt],
-    ) -> Result<String, BrainError> {
+    ) -> Result<Next, BrainError> {
         let one = |a: &Attempt| {
             json!({"ordem_dada": a.order, "relato_do_agente": a.told,
             "provas": checks(&a.checks), "problemas_da_revisao": a.problems})
@@ -368,15 +395,25 @@ impl Brain {
         let data = json!({"objetivo": goal, "etapa": stage.title, "ordem_da_etapa": stage.order,
             "tentativas": tried.iter().map(one).collect::<Vec<_>>()});
         let mut talk = vec![Message::user(data.to_string())];
+        // Uma prova que falhou não se discute; só uma crítica pode ser recusada.
+        let proven = tried
+            .last()
+            .is_some_and(|a| a.checks.iter().all(|check| check.passed));
         let reply: Order = ask(&*self.mind, CORRECT, &mut talk, |reply: &Order| {
-            if reply.ordem.trim().is_empty() {
-                Err("a ordem veio vazia".into())
-            } else {
-                Ok(())
+            if !reply.aceitar.trim().is_empty() && !proven {
+                return Err("há provas falhando; escreva a próxima ordem".into());
             }
+            if reply.aceitar.trim().is_empty() && reply.ordem.trim().is_empty() {
+                return Err("a ordem veio vazia".into());
+            }
+            Ok(())
         })
         .await?;
-        Ok(reply.ordem)
+        Ok(if reply.aceitar.trim().is_empty() {
+            Next::Order(reply.ordem)
+        } else {
+            Next::Accept(reply.aceitar)
+        })
     }
 
     pub(crate) async fn replan(

@@ -8,10 +8,10 @@ use async_trait::async_trait;
 use serde_json::json;
 use vereda_providers::{ProviderAdapter, ProviderError};
 
-use crate::brain::{Attempt, Brain, BrainError, Plan, Replan};
+use crate::brain::{Attempt, Brain, BrainError, Next, Plan, Replan};
 use crate::copy::{self, Copy, CopyError};
 use crate::gatekeeper::{Gatekeeper, Notes};
-use crate::job::{Check, Criterion, Found, Job, Progress, Proof, Shelf, Stage, Status};
+use crate::job::{Check, Decision, Job, Progress, Shelf, Stage, Status};
 use crate::permit::{Verdict, weigh};
 use crate::survey;
 use crate::worker::{Worker, WorkerError};
@@ -21,7 +21,7 @@ const REPLANS: u8 = 2;
 /// Quantas vezes o fim pode voltar para consertar o que não foi provado.
 const REPAIRS: u8 = 2;
 const PROOF_LIMIT: Duration = Duration::from_secs(20 * 60);
-const REPAIR_TITLE: &str = "Consertar o que não foi provado";
+pub(crate) const REPAIR_TITLE: &str = "Consertar o que não foi provado";
 
 #[derive(Debug, thiserror::Error)]
 pub enum ForemanError {
@@ -52,6 +52,8 @@ pub enum Event {
     },
     Checked(Check),
     Problems(Vec<String>),
+    /// Observações que não barram.
+    Remarks(Vec<String>),
     StageDone(String),
     ChangedPlan(Vec<String>),
 }
@@ -89,8 +91,8 @@ pub struct Foreman {
     pub person: Arc<dyn Person>,
     pub limits: Limits,
     pub shelf: Shelf,
-    job: Job,
-    copy: Copy,
+    pub(crate) job: Job,
+    pub(crate) copy: Copy,
 }
 
 impl std::fmt::Debug for Foreman {
@@ -146,7 +148,7 @@ impl Foreman {
         &self.job
     }
 
-    fn save(&self) -> Result<(), ForemanError> {
+    pub(crate) fn save(&self) -> Result<(), ForemanError> {
         Ok(self.shelf.save(&self.job)?)
     }
 
@@ -155,7 +157,7 @@ impl Foreman {
         self.save()
     }
 
-    async fn check(&self, line: &str) -> Check {
+    pub(crate) async fn check(&self, line: &str) -> Check {
         self.person
             .told(Event::Doing(format!("Conferindo com {line}")));
         let ended = copy::run_in(&self.copy, line, PROOF_LIMIT).await;
@@ -326,12 +328,12 @@ impl Foreman {
             }
             self.listen()?;
             let stage = self.job.stages[at].clone();
-            let order = if tried.is_empty() {
-                self.briefing(&stage)
-            } else {
-                self.brain
-                    .correct(&self.job.wanted(), &stage, &tried)
-                    .await?
+            let order = match self.next_order(&stage, &tried).await? {
+                Next::Order(order) => order,
+                Next::Accept(why) => {
+                    self.overrule(&stage, tried.last(), why);
+                    return self.done(at).await;
+                }
             };
             self.job.stages[at].attempts = self.job.stages[at].attempts.saturating_add(1);
             self.save()?;
@@ -360,17 +362,17 @@ impl Foreman {
                 let mut tests = self.copy.touched(&start).await?;
                 tests.retain(|name| is_test(name));
                 let goal = &self.job.wanted();
-                problems = self
+                let found = self
                     .brain
                     .review(goal, &stage, &diff, &checks, &tests)
                     .await?;
-                if problems.is_empty() {
-                    self.job.point = self.copy.save(&stage.title).await?;
-                    self.job.stages[at].progress = Progress::Done;
-                    self.save()?;
-                    self.person.told(Event::StageDone(stage.title));
-                    return Ok(Turnout::Done);
+                if !found.minor.is_empty() {
+                    self.person.told(Event::Remarks(found.minor));
                 }
+                if found.serious.is_empty() {
+                    return self.done(at).await;
+                }
+                problems = found.serious;
                 self.person.told(Event::Problems(problems.clone()));
             }
             tried.push(Attempt {
@@ -380,7 +382,48 @@ impl Foreman {
                 problems,
             });
         }
+        // Provada, e só a revisão reclama: antes de desfazer, a palavra final é de quem conduz.
+        if tried
+            .last()
+            .is_some_and(|last| last.checks.iter().all(|check| check.passed))
+        {
+            let stage = self.job.stages[at].clone();
+            if let Next::Accept(why) = self.next_order(&stage, &tried).await? {
+                self.overrule(&stage, tried.last(), why);
+                return self.done(at).await;
+            }
+        }
         Ok(Turnout::Failed(tried))
+    }
+
+    async fn next_order(&self, stage: &Stage, tried: &[Attempt]) -> Result<Next, ForemanError> {
+        if tried.is_empty() {
+            return Ok(Next::Order(self.briefing(stage)));
+        }
+        Ok(self.brain.correct(&self.job.wanted(), stage, tried).await?)
+    }
+
+    /// A pessoa vê que uma crítica foi recusada, qual e por quê.
+    fn overrule(&mut self, stage: &Stage, last: Option<&Attempt>, why: String) {
+        let said = last
+            .map(|attempt| attempt.problems.join("; "))
+            .unwrap_or_default();
+        self.job.decisions.push(Decision {
+            what: format!(
+                "Aceitei \"{}\" apesar da revisão, que disse: {said}",
+                stage.title
+            ),
+            why,
+        });
+    }
+
+    async fn done(&mut self, at: usize) -> Result<Turnout, ForemanError> {
+        let title = self.job.stages[at].title.clone();
+        self.job.point = self.copy.save(&title).await?;
+        self.job.stages[at].progress = Progress::Done;
+        self.save()?;
+        self.person.told(Event::StageDone(title));
+        Ok(Turnout::Done)
     }
 
     async fn send(&mut self, stage: &Stage, order: &str) -> Result<String, WorkerError> {
@@ -415,6 +458,11 @@ impl Foreman {
     ) -> Result<Option<Status>, ForemanError> {
         self.copy.return_to(&self.job.point).await?;
         self.job.stages[at].progress = Progress::Todo;
+        // Tudo já estava feito; só o conserto do fim não deu. O relatório diz o que falta.
+        if self.job.stages[at].title == REPAIR_TITLE {
+            self.job.stages.truncate(at);
+            return Ok(Some(Status::Partial));
+        }
         if self.job.replans >= REPLANS {
             let title = &self.job.stages[at].title;
             return Ok(Some(Status::Stuck(format!(
@@ -445,102 +493,6 @@ impl Foreman {
             Ok(Replan::Stuck(why)) => Ok(Some(Status::Stuck(why))),
             Err(error) => Ok(Some(brain_halt(&error))),
         }
-    }
-
-    /// Confere cada parte da visão do pronto. `true` se tudo foi provado.
-    async fn finish(&mut self) -> Result<bool, ForemanError> {
-        let mut checks: Vec<Check> = Vec::new();
-        for at in 0..self.job.criteria.len() {
-            let Proof::Command(line) = self.job.criteria[at].proof.clone() else {
-                continue;
-            };
-            let known = checks.iter().find(|check| check.line == line).cloned();
-            let check = match known {
-                Some(check) => check,
-                None => {
-                    checks.push(self.check(&line).await);
-                    checks[checks.len() - 1].clone()
-                }
-            };
-            let criterion = &mut self.job.criteria[at];
-            criterion.found = if check.passed {
-                Found::Proven
-            } else {
-                Found::Failed
-            };
-            let last = check.tail.trim().lines().last().unwrap_or_default();
-            criterion.seen = last.chars().take(200).collect();
-        }
-        // O que as provas geraram não faz parte do resultado.
-        self.copy.return_to(&self.job.point).await?;
-        let read = |one: &Criterion| one.proof == Proof::Review;
-        let items: Vec<&str> = self
-            .job
-            .criteria
-            .iter()
-            .filter(|one| read(one))
-            .map(|one| one.what.as_str())
-            .collect();
-        if !items.is_empty() {
-            let diff = self.copy.diff(&self.job.base).await?;
-            let seen = self
-                .brain
-                .finish(&self.job.wanted(), &items, &diff, &checks)
-                .await;
-            // Sem quem julgue, o item fica sem prova, e isso aparece no relatório.
-            let seen = seen.unwrap_or_default();
-            let open = self
-                .job
-                .criteria
-                .iter_mut()
-                .filter(|one| one.proof == Proof::Review);
-            for (criterion, (is_true, why)) in open.zip(seen) {
-                criterion.found = if is_true {
-                    Found::Proven
-                } else {
-                    Found::Failed
-                };
-                criterion.seen = why;
-            }
-        }
-        self.save()?;
-        Ok(self
-            .job
-            .criteria
-            .iter()
-            .all(|one| one.found == Found::Proven))
-    }
-
-    /// Mais uma etapa, com o que o fim mostrou que falta.
-    fn repair(&mut self) -> Result<(), ForemanError> {
-        let missing: Vec<&Criterion> = self
-            .job
-            .criteria
-            .iter()
-            .filter(|one| one.found != Found::Proven)
-            .collect();
-        let list: Vec<String> = missing
-            .iter()
-            .map(|one| format!("- {}. {}", one.what, one.seen))
-            .collect();
-        let proofs = missing.iter().filter_map(|one| match &one.proof {
-            Proof::Command(line) => Some(line.clone()),
-            Proof::Review => None,
-        });
-        let mut proofs: Vec<String> = proofs.collect();
-        proofs.dedup();
-        let order = format!(
-            "Na conferência final, isto ainda não é verdade. Conserte sem quebrar o resto:\n{}",
-            list.join("\n")
-        );
-        self.job.stages.push(Stage {
-            title: REPAIR_TITLE.into(),
-            order,
-            proofs,
-            progress: Progress::Todo,
-            attempts: 0,
-        });
-        self.save()
     }
 
     /// Leva o resultado ao projeto como um ramo novo e diz o nome dele.

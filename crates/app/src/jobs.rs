@@ -122,7 +122,7 @@ impl Person for Desk {
             }
             Event::Checked(_) => now.doing = "Conferindo".into(),
             Event::Problems(all) => now.order = format!("A revisão achou: {}", all.join("; ")),
-            Event::StageDone(_) | Event::ChangedPlan(_) => {}
+            Event::Remarks(_) | Event::StageDone(_) | Event::ChangedPlan(_) => {}
         }
         drop(now);
         changed(&self.shared.app);

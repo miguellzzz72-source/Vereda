@@ -25,7 +25,9 @@ const RULES: &str = "\
 Você trabalha numa cópia do projeto, conduzido por um programa que confere tudo. Faça só a \
 etapa pedida, siga as convenções que encontrar no projeto (leia CLAUDE.md, AGENTS.md ou \
 CONTRIBUTING.md se existirem) e deixe o código pronto, sem marcas de coisa por fazer. Não \
-enfraqueça, pule nem apague testes para eles passarem. Não use git para gravar nem enviar: \
+enfraqueça, pule nem apague testes para eles passarem. Ponha testes novos em \
+arquivos novos quando der. Crie e mude arquivos com as ferramentas de escrita, nunca pelo \
+terminal, e não use pastas fora do projeto, nem temporárias. Não use git para gravar nem enviar: \
 quem guarda é o programa. Se uma permissão for negada, siga por outro caminho. Se houver \
 dúvida, escolha o mais simples de desfazer e diga o que escolheu. No fim, conte em poucas \
 linhas o que mudou, o que conferiu e o que não conseguiu.";

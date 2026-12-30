@@ -26,7 +26,8 @@ No fim ele confere item por item. O que falta vira mais uma etapa, até duas vez
 1. O Vereda manda ao agente a etapa, o que já foi decidido e a prova que será cobrada.
 2. O agente trabalha na cópia do projeto.
 3. O Vereda roda a prova ele mesmo. O agente dizer que terminou não conta.
-4. O revisor, de outra conta, lê as mudanças.
+4. O revisor, de outra conta, lê as mudanças. Só o que a pessoa sentiria barra a etapa; se as provas
+   passaram e a crítica não procede, o Vereda a recusa e registra isso no relatório.
 5. Passou: guarda um ponto de retorno e segue. Não passou: devolve com o erro exato.
 6. Três tentativas sem avanço: desfaz a etapa e muda de plano sozinho, até duas vezes. Só então
    para e explica o que travou.
@@ -71,3 +72,10 @@ programação) como receitas prontas de objetivo, provas e autonomia.
 
 O Claude Code instalado (2.1.358) oferece o que a primeira versão pede: conversa contínua, retomar
 sessão, cópia de trabalho e pedido de permissão respondido por fora.
+
+## Primeiro trabalho real
+
+Em 30/12/2026, num programa pequeno de gastos em Node: 5 etapas, dois planos refeitos, 15 minutos ao
+todo com o Claude Code fazendo e o Codex revisando. Ele notou sozinho que valores com ponto de milhar
+seriam lidos errado. Parou sem dizer "pronto" por causa de uma exigência exagerada do revisor, o que
+levou à regra da crítica recusada, e fechou ao ser retomado.

@@ -55,9 +55,14 @@ impl Gatekeeper<'_> {
             Some(false) => Answer::No("A pessoa não quer isso. Siga por outro caminho.".into()),
             // Silêncio nunca é um sim.
             None => {
-                open(&self.notes)
-                    .left
-                    .push(format!("Decidir se `{line}` pode rodar"));
+                // Mexer fora da cópia tem outro caminho; uma instalação pode fazer falta.
+                if installs {
+                    let first = line.lines().next().unwrap_or(line);
+                    let short: String = first.chars().take(140).collect();
+                    open(&self.notes)
+                        .left
+                        .push(format!("Decidir se `{short}` pode rodar"));
+                }
                 Answer::No("A pessoa não está para responder. Siga sem isso.".into())
             }
         }

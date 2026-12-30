@@ -160,6 +160,19 @@ impl Copy {
         &self.inside
     }
 
+    /// Compara sem tocar na área de preparação que o agente vê.
+    async fn compare(&self, args: &[&str]) -> Result<String, CopyError> {
+        let own = self.root.join(".git").join("vereda-index");
+        let with_own = |args: &[&str]| {
+            let mut command = git(&self.root, args);
+            command.env("GIT_INDEX_FILE", &own);
+            command
+        };
+        capture(with_own(&["read-tree", "HEAD"]), "comparar").await?;
+        capture(with_own(&["add", "--all"]), "comparar").await?;
+        capture(with_own(args), "comparar").await
+    }
+
     async fn git(&self, args: &[&str], step: &'static str) -> Result<String, CopyError> {
         capture(git(&self.root, args), step).await
     }
@@ -191,9 +204,8 @@ impl Copy {
 
     /// O que mudou desde o ponto, incluindo arquivos novos.
     pub async fn diff(&self, since: &str) -> Result<String, CopyError> {
-        self.git(&["add", "--all"], "juntar as mudanças").await?;
         let args = ["diff", "--cached", "--no-ext-diff", "--no-textconv", since];
-        let mut diff = self.git(&args, "comparar").await?;
+        let mut diff = self.compare(&args).await?;
         if diff.len() > DIFF_LIMIT {
             let end = (0..=DIFF_LIMIT).rev().find(|at| diff.is_char_boundary(*at));
             diff.truncate(end.unwrap_or(0));
@@ -204,7 +216,6 @@ impl Copy {
 
     /// Arquivos que já existiam no ponto e foram mudados ou apagados desde então.
     pub async fn touched(&self, since: &str) -> Result<Vec<String>, CopyError> {
-        self.git(&["add", "--all"], "juntar as mudanças").await?;
         let args = [
             "diff",
             "--cached",
@@ -213,7 +224,7 @@ impl Copy {
             "--name-only",
             since,
         ];
-        let names = self.git(&args, "comparar").await?;
+        let names = self.compare(&args).await?;
         Ok(names.lines().map(String::from).collect())
     }
 

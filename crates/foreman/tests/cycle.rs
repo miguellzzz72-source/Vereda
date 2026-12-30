@@ -184,7 +184,7 @@ fn plan(stages: &[(&str, &str)]) -> Value {
     })
 }
 fn ok() -> Value {
-    json!({"aprovado": true})
+    json!({"problemas": [{"o_que": "o nome podia ser outro", "grave": false}]})
 }
 fn fix() -> Value {
     json!({"ordem": "tente assim"})
@@ -389,4 +389,41 @@ async fn um_recado_no_meio_tambem_precisa_ser_provado() {
         .foreman(&[plan(&[("Criar", "a.txt")])], Vec::new(), someone)
         .await;
     assert!(matches!(foreman.run().await.unwrap(), Status::Paused(_)));
+}
+
+#[tokio::test]
+async fn uma_critica_sem_fundamento_e_recusada_e_registrada() {
+    let world = World::new();
+    let serious = json!({"problemas": [{"o_que": "não vi a prova", "grave": true}]});
+    let accept = json!({"aceitar": "a prova passou"});
+    let brain = [
+        plan(&[("Criar", "a.txt")]),
+        serious,
+        accept.clone(),
+        truth(true),
+    ];
+    let hands = vec![Move::Write("a.txt", "1")];
+    let mut foreman = world.foreman(&brain, hands, Arc::default()).await;
+    assert_eq!(foreman.run().await.unwrap(), Status::Proven);
+    assert!(
+        foreman
+            .job()
+            .decisions
+            .iter()
+            .any(|one| one.what.contains("não vi a prova"))
+    );
+
+    // Com uma prova falhando, aceitar não é uma resposta possível.
+    let world = World::new();
+    let brain = [
+        plan(&[("Criar", "a.txt")]),
+        accept,
+        fix(),
+        ok(),
+        truth(true),
+    ];
+    let hands = vec![Move::Write("b.txt", "1"), Move::Write("a.txt", "1")];
+    let mut foreman = world.foreman(&brain, hands, Arc::default()).await;
+    assert_eq!(foreman.run().await.unwrap(), Status::Proven);
+    assert_eq!(foreman.job().stages[0].attempts, 2);
 }

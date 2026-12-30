@@ -118,6 +118,7 @@ impl Person for Terminal {
             Event::Problems(all) => all
                 .iter()
                 .for_each(|one| eprintln!("  a revisão achou: {one}")),
+            Event::Remarks(all) => all.iter().for_each(|one| eprintln!("  observação: {one}")),
             Event::StageDone(title) => eprintln!("  provada: {title}"),
             Event::ChangedPlan(all) => eprintln!("\nMudei de plano: {}", all.join("; ")),
         }
