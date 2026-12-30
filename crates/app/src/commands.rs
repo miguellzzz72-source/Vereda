@@ -3,7 +3,7 @@
 use std::sync::atomic::Ordering;
 
 use serde::Serialize;
-use tauri::{AppHandle, Manager, State, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use vereda_config::Config;
 use vereda_providers::{Account, ProviderRegistry, ProviderSpec, SUBSCRIPTIONS, survey};
 
@@ -11,6 +11,8 @@ use crate::engine::{Engine, Entry, lock, secrets};
 use crate::{keys, own_key, updates, voice, windows};
 
 const MAX_REQUEST: usize = 8_000;
+/// O contorno de um mascote em cima da ilha dá perto de cem retângulos.
+const MAX_PARTS: usize = 256;
 
 #[tauri::command]
 pub fn ask(engine: State<'_, Engine>, text: String) -> Result<(), String> {
@@ -44,7 +46,7 @@ pub fn answer(window: WebviewWindow, engine: State<'_, Engine>, yes: bool) {
 /// Só as camadas são recortadas; o caderno é uma janela comum.
 #[tauri::command]
 pub fn shape(window: WebviewWindow, parts: Vec<[f64; 5]>) -> Result<(), String> {
-    if !matches!(window.label(), "island" | "cursor") || parts.len() > 64 {
+    if !matches!(window.label(), "island" | "cursor") || parts.len() > MAX_PARTS {
         return Err("recorte recusado".into());
     }
     windows::shape(&window, &parts).map_err(|e| e.to_string())
@@ -118,6 +120,9 @@ pub fn apply(app: &AppHandle, engine: &Engine, config: Config) -> Result<(), Str
         } else {
             island.show()
         };
+    }
+    if before.interface != config.interface {
+        let _ = app.emit("look", &config.interface);
     }
     let same_engine = before.provider == config.provider
         && before.privacy == config.privacy

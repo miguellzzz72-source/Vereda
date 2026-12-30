@@ -20,11 +20,19 @@ const ISLAND: (f64, f64) = (680.0, 600.0);
 #[cfg(windows)]
 const GUARD_EVERY: Duration = Duration::from_millis(100);
 
+/// A aparência vai no endereço: a janela já nasce com as cores certas.
+fn look(app: &AppHandle) -> String {
+    let engine = app.state::<Engine>();
+    let interface = &lock(&engine.shared.config).interface;
+    let (face, motion) = (interface.face.id(), interface.motion.id());
+    format!("tema={face}&movimento={motion}")
+}
+
 fn layer<'a>(
     app: &'a AppHandle,
     label: &'a str,
 ) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
-    let page = WebviewUrl::App(format!("{label}.html").into());
+    let page = WebviewUrl::App(format!("{label}.html?{}", look(app)).into());
     WebviewWindowBuilder::new(app, label, page)
         .title("Vereda")
         .transparent(true)
@@ -187,7 +195,7 @@ pub fn companion(app: &AppHandle, view: &str) -> tauri::Result<()> {
         open.set_focus()?;
         return app.emit_to("companion", "view", view);
     }
-    let page = WebviewUrl::App(format!("companion.html?janela={view}").into());
+    let page = WebviewUrl::App(format!("companion.html?janela={view}&{}", look(app)).into());
     WebviewWindowBuilder::new(app, "companion", page)
         .title("Vereda")
         .inner_size(1120.0, 720.0)

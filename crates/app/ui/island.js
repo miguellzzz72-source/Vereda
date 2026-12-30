@@ -1,5 +1,5 @@
 // A ilha: uma peça só, que muda de forma conforme o motor conta o que faz.
-const island = $("island"), faces = $("faces"), mascot = $("mascot");
+const faces = $("faces"), mascot = $("mascot");
 const stopKey = '<button class="stop" type="button" data-do="stop" aria-label="Parar"><i></i></button>';
 const goKey = '<button class="go" type="submit" aria-label="Pedir"><span aria-hidden="true"></span></button>';
 const pill = (html, pose) => ({ kind: "pill", pose, html });
@@ -9,13 +9,19 @@ const say = (value, caret) => `<p class="say ${value.length > 130 ? "long scroll
 
 let running = false, done = 0, last = "", label = "", saidUntil = 0, later = 0, asking = false, version = 0, draft = "", missed = null, offer = null, visitor = null;
 
-function setState(id, face, width) {
+const ABOVE = new Set(["thinking", "acting", "done"]);
+function setState(id, view, width) {
   const old = [...faces.children].filter((el) => !el.inert);
   version++;
   clearTimeout(later);
-  island.dataset.state = id; island.dataset.kind = face.kind; mascot.dataset.pose = face.pose;
+  island.dataset.state = id; island.dataset.kind = view.kind; mascot.dataset.pose = view.pose;
+  // Pensando, agindo ou comemorando, ele sobe na ilha. A balsa fica embaixo até o repouso.
+  const climbs = canClimb() && ABOVE.has(id);
+  raft.classList.toggle("up", climbs); raft.classList.toggle("low", climbs || (canClimb() && running));
+  if (climbs) posePerch(view.pose);
   const el = document.createElement("div");
-  el.className = `face ${face.kind}`; el.innerHTML = face.html;
+  el.className = `face ${view.kind} ${climbs ? "bare" : ""}`; el.innerHTML = view.html;
+  seat(id, view.kind);
   if (width) el.style.width = `${width}px`;
   faces.append(el);
   fit(el);
@@ -29,19 +35,24 @@ function setState(id, face, width) {
 function fit(face = faces.lastElementChild) {
   if (!face) return;
   const w = Math.ceil(face.getBoundingClientRect().width / 2) * 2, h = face.offsetHeight;
-  island.style.width = `${w}px`; island.style.height = `${h}px`;
+  raft.style.width = `${w}px`; raft.style.height = `${h}px`; islandWidth = w;
   island.style.borderRadius = `${face.classList.contains("card") ? 15 : h / 2}px`;
   follow();
+}
+// Dentro da ilha, cada mascote tem o seu lugar e o seu tamanho.
+function seat(id, kind) {
+  const { w, h, size, at, room } = CAST[living()], [x, y] = kind === "card" ? at.card : at[id === "typing" ? "typing" : "pill"];
+  const [wide, tall] = size || [w * crisp(1), h * crisp(1)];
+  mascot.style.width = `${wide}px`; mascot.style.height = `${tall}px`; mascot.style.translate = `${x}px ${y}px`;
+  island.style.setProperty("--room", `${(kind === "pill" && room[id]) || room[kind]}px`);
 }
 // Enquanto a ilha muda de forma, o recorte da janela acompanha quadro a quadro.
 let following = 0;
 function follow() {
-  const until = performance.now() + (still ? 0 : 320), me = ++following;
+  const until = performance.now() + (still ? 60 : 800), me = ++following;
   const step = () => {
     if (me !== following) return;
-    const r = island.getBoundingClientRect();
-    const round = Math.min(parseFloat(getComputedStyle(island).borderTopLeftRadius), r.height / 2);
-    invoke("shape", { parts: [[r.x, r.y, r.width, r.height, round]] }).catch(fail);
+    cutOut();
     if (performance.now() < until) requestAnimationFrame(step);
   };
   step();
@@ -221,5 +232,7 @@ addEventListener("blur", () => {
 });
 addEventListener("contextmenu", (e) => { e.preventDefault(); invoke("open_companion", { view: "diary" }).catch(fail); });
 
+// Outro tema: o nome e o mascote mudam assim que a ilha puder se redesenhar.
+addEventListener("dressed", () => { if (island.dataset.state === "idle") idle(); else { seat(island.dataset.state, island.dataset.kind); fit(); } });
 idle();
 document.fonts.ready.then(() => fit());

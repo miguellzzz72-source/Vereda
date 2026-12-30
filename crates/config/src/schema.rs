@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use vereda_domain::{Effort, Exclusions, Hotkey, ModelId, ProviderKind, SecretId};
 
 use crate::latency::LatencyProfile;
-use crate::types::{ApiBaseUrl, LanguageTag, Motion, Theme};
+use crate::types::{ApiBaseUrl, Face, LanguageTag, Motion, Theme};
 
 pub const SCHEMA_VERSION: u32 = 1;
 
@@ -129,6 +129,7 @@ impl Default for Limits {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Interface {
+    pub face: Face,
     pub theme: Theme,
     pub motion: Motion,
     pub hide_hud: bool,

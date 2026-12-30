@@ -82,6 +82,32 @@ impl TryFrom<String> for ApiBaseUrl {
     }
 }
 
+/// Com que nome, mascote e cores o app aparece.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Face {
+    #[default]
+    Vereda,
+    Claude,
+    Codex,
+    OpenCode,
+}
+
+impl Face {
+    pub const ALL: [Self; 4] = [Self::Vereda, Self::Claude, Self::Codex, Self::OpenCode];
+
+    /// O mesmo nome que vai na configuração e que a interface usa.
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::Vereda => "vereda",
+            Self::Claude => "claude",
+            Self::Codex => "codex",
+            Self::OpenCode => "open_code",
+        }
+    }
+}
+
+/// Claro ou escuro.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Theme {
@@ -99,4 +125,17 @@ pub enum Motion {
     System,
     Reduced,
     Full,
+}
+
+impl Motion {
+    pub const ALL: [Self; 3] = [Self::System, Self::Reduced, Self::Full];
+
+    /// O mesmo nome que vai na configuração e que a interface usa.
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::System => "system",
+            Self::Reduced => "reduced",
+            Self::Full => "full",
+        }
+    }
 }

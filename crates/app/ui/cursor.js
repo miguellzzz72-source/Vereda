@@ -3,10 +3,13 @@ const ARROW = [
   "O............", "OO...........", "OBO..........", "OBBO.........", "OBBBO........", "OBBBBO.......", "OBBBBBO......", "OBBBBBBO.....", "OBBBBBBBO....",
   "OBBBBBBBBO...", "OBBBBBBBBBO..", "OBBBBBBOOOOO.", "OBBBOBBO.....", "OBBO.OBBO....", "OBO..OBBO....", "OO....OBBO...", ".......OO....",
 ];
-const ink = $("arrow").getContext("2d");
-ARROW.forEach((row, y) => [...row].forEach((k, x) => { if (k !== ".") { ink.fillStyle = k === "O" ? "#faf9f5" : "#d2683f"; ink.fillRect(x, y, 1, 1); } }));
+// A seta tem a cor do tema.
+function paintArrow() {
+  const ink = $("arrow").getContext("2d"), body = getComputedStyle(document.documentElement).getPropertyValue("--arrow");
+  ARROW.forEach((row, y) => [...row].forEach((k, x) => { if (k !== ".") { ink.fillStyle = k === "O" ? "#faf9f5" : body; ink.fillRect(x, y, 1, 1); } }));
+}
+addEventListener("dressed", paintArrow); addEventListener("load", paintArrow);
 
-const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const cursor = $("cursor"), at = { x: 0, y: 60 };
 let screen0 = null, turn = 0, hiding = 0;
 const place = () => { cursor.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`; };
@@ -14,7 +17,7 @@ const place = () => { cursor.style.transform = `translate(${at.x.toFixed(1)}px, 
 // Migalhas de barro. A posição é calculada aqui porque a janela é recortada em volta.
 const crumbs = new Set();
 function crumb(dx, dy, life) {
-  if (calm) return;
+  if (still) return;
   const el = document.createElement("i");
   el.className = "crumb"; document.body.append(el);
   crumbs.add({ el, x: at.x, y: at.y, dx, dy, life, born: performance.now() });
@@ -53,7 +56,7 @@ async function glide(x, y, label) {
   $("tag").textContent = label;
   cursor.classList.toggle("left", x > screen0[3] / screen0[2] - 240); cursor.classList.toggle("up", y > screen0[4] / screen0[2] - 90);
   cursor.classList.add("on"); moving = true; draw();
-  const time = calm || label === "Desenhando" ? 0 : Math.min(230, 90 + far * .3), start = performance.now();
+  const time = still || label === "Desenhando" ? 0 : Math.min(230, 90 + far * .3), start = performance.now();
   let last = 0;
   for (let k = 0; k < 1;) {
     if (time) await new Promise(requestAnimationFrame);

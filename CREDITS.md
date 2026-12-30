@@ -22,5 +22,10 @@ o x11rb e o zbus falam com o X11 e o D-Bus. Os números de papéis e estados do 
 especificação pública do projeto at-spi2-core. As outras bibliotecas em Rust, com as
 versões exatas, estão em `Cargo.lock`; cada uma mantém a própria licença.
 
-**Marcas.** Claude, ChatGPT, Codex, OpenCode, OpenBot, Kiro, Grok, Gemini e os outros nomes citados são dos
-seus donos. O Vereda é um projeto pessoal, sem ligação com nenhum deles.
+**Desenhos.** O tamanduá do Vereda, o robô do tema Codex e o bloco do tema OpenCode partiram de
+imagens feitas pelo autor do projeto e foram redesenhados em grades de pixels. Os temas não usam
+logotipo nem arquivo de nenhuma empresa.
+
+**Marcas.** Claude, ChatGPT, Codex, OpenCode, OpenBot, Kiro, Grok, Gemini e os outros nomes
+citados são dos seus donos, e os temas com esses nomes são só uma preferência de aparência. O
+Vereda é um projeto pessoal, sem ligação com nenhum deles.

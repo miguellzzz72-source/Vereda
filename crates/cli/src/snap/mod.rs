@@ -30,13 +30,18 @@ const FILES: &[(&str, &[u8])] = interface![
     "companion.html",
     "companion.js",
     "diary.js",
+    "faces.js",
     "fonts.css",
     "island.css",
     "island.html",
     "island.js",
     "mascot.js",
+    "perch.js",
+    "robots.js",
     "sprite.js",
     "tokens.css",
+    "trail.js",
+    "vereda.js",
     "window.css",
     "fonts/HankenGrotesk-normal-latin-ext.woff2",
     "fonts/HankenGrotesk-normal-latin.woff2",
@@ -81,43 +86,68 @@ const SHOTS: &[Shot] = &[
     shot("notch-agindo", "island.html", "cena=agindo", ISLAND),
     shot("notch-pergunta", "island.html", "cena=pergunta", CARD),
     shot("notch-visita", "island.html", "cena=visita", ISLAND),
-    shot("notch-pronto", "island.html", "cena=pronto", ISLAND),
-    shot("caderno-claro", "companion.html", "tema=light", COMPANION),
-    shot("caderno-escuro", "companion.html", "tema=dark", COMPANION),
+    shot("notch-pronto", "island.html", "cena=pronto", CARD),
+    shot(
+        "notch-claude",
+        "island.html",
+        "tema=claude&cena=agindo",
+        ISLAND,
+    ),
+    shot(
+        "notch-codex",
+        "island.html",
+        "tema=codex&cena=agindo",
+        ISLAND,
+    ),
+    shot(
+        "notch-opencode",
+        "island.html",
+        "tema=open_code&cena=agindo",
+        ISLAND,
+    ),
+    shot("caderno-claro", "companion.html", "luz=light", COMPANION),
+    shot("caderno-escuro", "companion.html", "luz=dark", COMPANION),
+    shot(
+        "caderno-codex",
+        "companion.html",
+        "tema=codex&luz=dark",
+        COMPANION,
+    ),
+    shot("temas", "companion.html", "cena=menu&luz=light", COMPANION),
     shot(
         "ajustes-claro",
         "companion.html",
-        "janela=settings&tema=light",
+        "janela=settings&luz=light",
         COMPANION,
     ),
     shot(
         "ajustes-conta",
         "companion.html",
-        "janela=settings&cena=conta&tema=light",
+        "janela=settings&cena=conta&luz=light",
         COMPANION,
     ),
     shot(
         "ajustes-quem-usa",
         "companion.html",
-        "janela=settings&cena=quem&tema=dark",
+        "janela=settings&cena=quem&luz=dark",
         COMPANION,
     ),
     shot(
         "ajustes-chave",
         "companion.html",
-        "janela=settings&cena=chave&tema=light",
+        "janela=settings&cena=chave&luz=light",
         COMPANION,
     ),
     shot(
         "ajustes-escuro",
         "companion.html",
-        "janela=settings&tema=dark",
+        "janela=settings&luz=dark",
         COMPANION,
     ),
     shot(
         "boas-vindas",
         "companion.html",
-        "janela=welcome&tema=light",
+        "janela=welcome&luz=light",
         COMPANION,
     ),
 ];
@@ -265,6 +295,8 @@ pub async fn run(args: SnapArgs) -> Result<bool, String> {
 
 #[cfg(test)]
 mod tests {
+    use vereda_config::Face;
+
     use super::*;
 
     /// Um arquivo novo da interface que não entre na lista daria fotos quebradas.
@@ -289,6 +321,29 @@ mod tests {
                     assert!(!is_local || has(asked), "{name} pede {asked}");
                 }
             }
+        }
+    }
+
+    /// Um tema sem uma das partes abriria a ilha sem mascote ou sem cor.
+    #[test]
+    fn cada_tema_da_configuracao_existe_na_interface() {
+        let text = |name: &str| {
+            let (_, bytes) = FILES.iter().find(|(file, _)| *file == name).unwrap();
+            std::str::from_utf8(bytes).unwrap()
+        };
+        for id in Face::ALL.map(Face::id) {
+            let colours = format!("[data-face=\"{id}\"] {{");
+            assert!(text("tokens.css").contains(&colours), "{id} sem cores");
+            let entry = format!("  {id}: {{");
+            assert!(
+                text("mascot.js").contains(&entry)
+                    || text("mascot.js").contains(&format!("  {id}: classic(")),
+                "{id} sem mascote"
+            );
+            assert!(
+                text("common.js").contains(&format!("{id}: {{ name: ")),
+                "{id} sem nome"
+            );
         }
     }
 

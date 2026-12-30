@@ -16,4 +16,4 @@ pub use schema::{
     Updates,
 };
 pub use store::{ConfigStore, Loaded, Origin};
-pub use types::{ApiBaseUrl, ApiBaseUrlError, LanguageTag, LanguageTagError, Motion, Theme};
+pub use types::{ApiBaseUrl, ApiBaseUrlError, Face, LanguageTag, LanguageTagError, Motion, Theme};

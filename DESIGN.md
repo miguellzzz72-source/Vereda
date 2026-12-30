@@ -9,28 +9,34 @@ com todos os estados numa página, está em `design/mockup`.
 ## Princípios
 
 1. **Uma peça que muda de forma.** A ilha nunca abre outra janela para falar: ela cresce,
-   encolhe e volta ao repouso. O mascote anda dentro dela, nunca é trocado.
+   encolhe e volta ao repouso. O mascote mora nela, e sobe nela para trabalhar.
 2. **Pixels para o que é vivo, serifa para o que é dito.** Mascote, cursor, migalhas e
-   ninho são blocos. Tudo o que o agente diz é serifa editorial.
-3. **O trabalho aparece.** O cursor chega ao alvo antes do gesto, e o ninho do caderno
-   cresce com os gestos feitos.
+   buritis são blocos. Tudo o que o agente diz é serifa editorial.
+3. **O trabalho aparece.** O cursor chega ao alvo antes do gesto, e o mascote avança na
+   trilha do caderno a cada gesto feito.
 4. **Perguntar é um cartão, não um alerta.** O texto diz o que vai acontecer, em qual
    programa e por quê. Só um clique da pessoa libera.
 
-## Cores (`tokens.css`)
+## Temas
 
-| Papel | Claro | Escuro |
-|---|---|---|
-| Página | `#f5f4ed` | `#1c1b19` |
-| Superfície | `#faf9f5` | `#262523` |
-| Texto | `#141413`, `#3d3d3a`, `#5e5d59`, `#75736b` | `#faf9f5`, `#dedbd0`, `#b0aea5`, `#98958a` |
-| Terracota | `#c96442` | `#d97757` |
-| Fundo de botão | `#b5532f` | `#b9572f` |
+O Vereda tem cara própria: o tamanduá-mirim, o papel cor de areia e a trilha entre morros. Quem
+prefere o Claude, o Codex ou o OpenCode troca de tema no nome, no alto do caderno, ou em Ajustes.
 
-A ilha é sempre `#1f1e1c`, com terracota `#d97757`, nos dois temas. Todo neutro tem
-subtom amarelo-marrom. O azul `#3898ec` existe só no anel de foco do teclado.
+| Tema | Mascote | Papel | Ilha | Destaque |
+|---|---|---|---|---|
+| Vereda | tamanduá-mirim | areia | `#332a23` | `#e39a60` |
+| Claude | Claude em pixels | marfim | `#1f1e1c` | `#d97757` |
+| Codex | robô com rosto de terminal | cinza azulado | `#1b212a` | `#6899f8` |
+| OpenCode | bloco de visor escuro | cinza quente | `#181b1f` | `#dcd9d4` |
 
-A terracota de botão é mais escura que a da marca para o texto claro ficar legível.
+- O tema muda o nome, o mascote, as cores e a seta. Se a conta que combina com ele estiver pronta,
+  ela também passa a pensar; se não estiver, o caderno diz o que falta. Voltar a um tema traz o
+  último modelo usado ali.
+- Quem usa chave própria troca só a aparência: mudar de conta apagaria a chave do cofre.
+- Em `tokens.css`, um tema define o matiz do papel (`--h`, `--t`), o destaque e a ilha. As luzes
+  dos neutros são as mesmas em todos, então o contraste também é. O azul `#3898ec` existe só no
+  anel de foco do teclado.
+- O ícone do app é sempre o tamanduá, numa grade de 16 × 16.
 
 ## Tipografia
 
@@ -44,19 +50,23 @@ As três são livres (SIL OFL 1.1) e vão embutidas em `crates/app/ui/fonts`.
 
 | Estado | Forma | Mascote |
 |---|---|---|
-| Repouso | pílula com o nome | pisca e respira |
-| Escrevendo | pílula larga com o campo | levanta os braços |
-| Ouvindo | "Ouvindo…" e cinco barras que seguem o volume da voz; o texto entra no lugar conforme é entendido | levanta os braços |
-| Entendido | pílula com a frase, por um instante | levanta os braços |
-| Pensando | cinco barras terracota pulsam ao lado do estado | desvia o olhar |
+| Repouso | pílula com o nome | pisca, balança a cauda |
+| Escrevendo | pílula larga com o campo | presta atenção |
+| Ouvindo | "Ouvindo…" e cinco barras que seguem o volume da voz; o texto entra no lugar conforme é entendido | ergue o focinho |
+| Entendido | pílula com a frase, por um instante | presta atenção |
+| Pensando | cinco barras pulsam ao lado do estado | em cima da ilha, fareja o chão |
 | Falando | cartão, texto escrito aos poucos | fala |
-| Agindo | pílula com o gesto e um bloco por ação feita | alterna os pés |
-| Perguntando | cartão com "Pode fazer" e "Não faça" | levanta os braços |
-| Pronto | cartão com o resumo | pula |
-| Problema | cartão com o motivo e o que fazer | murcha |
+| Agindo | pílula com o gesto e um bloco por ação feita | em cima da ilha, segue as formigas |
+| Perguntando | cartão com "Pode fazer" e "Não faça" | em pé, de braços abertos |
+| Pronto | cartão com o resumo | em cima da ilha, comemora |
+| Problema | cartão com o motivo e o que fazer | baixa a cabeça |
 
-Em repouso ela tem 34 px de altura e fica a 5 px do topo. Fora do desenho da
-ilha, o clique passa para o programa de baixo.
+A coluna do mascote descreve o tamanduá. O robô do Codex lê num tablet, digita num notebook e
+pula; o bloco do OpenCode passeia e conta tudo com os olhos. O Claude trabalha dentro da ilha.
+
+Em repouso ela tem 34 px de altura e fica a 5 px do topo. Durante uma tarefa desce 50 px, para
+o mascote caber em cima, e só volta no fim. Fora do desenho da ilha e do mascote, o clique
+passa para o programa de baixo.
 
 ## A voz
 
@@ -90,12 +100,22 @@ dados de exemplo e sem abrir o app. Se a página registrar um erro, o comando fa
 
 ## Mascote
 
-O mascote padrão é o Claude em pixels, com corpo terracota, braços curtos e quatro pés.
-Nos ajustes também é possível escolher o Broto, o joão-de-barro ou uma imagem própria.
+Cada tema tem o seu. Nos ajustes dá para trocar por outro em qualquer tema: o Broto, o
+joão-de-barro ou uma imagem própria, que ficam sempre dentro da ilha.
+
+Os desenhos são grades de letras em `vereda.js`, `robots.js`, `mascot.js` e `sprite.js`. Cada
+quadro nasce de uma descrição curta da pose, e um quadro igual ao anterior não é redesenhado.
+Um pixel do desenho ocupa um número inteiro de pixels da tela.
+
+## Trilha
+
+À direita do caderno, morros em curvas de nível e uma trilha até os buritis. Ninguém sabe
+quantos gestos faltam, então cada um avança menos que o anterior; só o fim chega lá.
 
 ## Movimento
 
 - Mudança de forma: 260 ms, com desaceleração. Troca de texto: 160 ms.
 - Cursor: até 230 ms, em arco. O gesto espera o tempo definido pelo perfil de latência.
 - Mascote: 12 quadros por segundo.
-- Com "reduzir movimento" no sistema, tudo fica parado ou troca de imediato.
+- Com "reduzir movimento" no sistema, tudo fica parado ou troca de imediato. Em Ajustes,
+  "Animações" pode contrariar o sistema, para mais ou para menos.

@@ -1,7 +1,6 @@
 // A janela principal: caderno, ajustes e boas-vindas, com os dados do motor.
 const root = $("companion");
 let recording = false, data = null, view = new URLSearchParams(location.search).get("janela") || "diary", chosenId = null, known = null, voice = null, update = null, problem = "";
-const nest = (level, pose = "idle") => `<canvas class="px oven" data-pose="${pose}" data-nest="${level}" role="img" aria-label="Ninho em construção"></canvas>`;
 // Serviços com chave própria. Os sem endereço usam o oficial, que o app já conhece.
 const SERVICES = {
   anthropic: { name: "Anthropic", kind: "anthropic" }, openai: { name: "OpenAI", kind: "open_ai_compatible", address: "https://api.openai.com/v1" },
@@ -16,23 +15,22 @@ const keyCaps = (keys) => `<span>${keys.split("+").map((k) => `<kbd>${{ ctrl: "C
 
 function side() {
   const items = [...data.diary].reverse().map((e) => `<button type="button" data-entry="${e.id}" ${view === "diary" && e.id === current()?.id ? "aria-current" : ""}><span>${esc(e.request)}</span></button>`).join("");
-  return `<aside class="side"><div class="brand">${birdTag("idle", 2)}${NAME}</div><div class="days">${items || '<h3>Seus pedidos aparecem aqui.</h3>'}</div>
+  return `<aside class="side">${brand()}<div class="days">${items || '<h3>Seus pedidos aparecem aqui.</h3>'}</div>
     <button type="button" data-view="settings" ${view === "settings" ? "aria-current" : ""}>Ajustes</button>
-    <div class="who"><b>${providerOf()}</b>Quem pensa por trás dos pedidos</div></aside>`;
+    <div class="who"><b>${providerOf()}</b>Quem pensa por trás dos pedidos</div></aside>${faceMenu()}`;
 }
 const current = () => data.diary.find((e) => e.id === chosenId) || data.diary.at(-1);
 
 const form = '<form class="write"><input maxlength="8000" aria-label="Pedido" placeholder="Peça alguma coisa"><button class="primary" type="submit">Pedir</button></form>';
 function diary() {
   const entry = current();
-  if (!entry) return `${side()}<div class="view diary"><div class="empty">${birdTag("waiting", 5)}<h1>O que vamos fazer?</h1><p>Escreva abaixo ou use ${keyCaps(data.config.hotkeys.talk)} em qualquer lugar.</p></div><div></div>${form}</div>`;
+  if (!entry) return `${side()}<div class="view diary">${hills(900, 260)}<div class="empty">${mascotTag("idle", 76)}<h1>O que vamos fazer?</h1><p>Escreva abaixo ou use ${keyCaps(data.config.hotkeys.talk)} em qualquer lugar.</p></div><div></div>${form}</div>`;
   const { rows, took, count } = lines(entry), end = entry.ending;
   const when = new Date(entry.started * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
   const sum = !end ? "Acontecendo agora." : `Às ${when}. ${end.kind === "completed" ? "Levou" : `${ENDINGS[end.kind] || "Parou para perguntar."} Foram`} ${Math.max(1, Math.round(took / 1000))} segundos.`;
-  const level = end?.kind === "completed" ? 4 : Math.min(3, count);
-  return `${side()}<div class="view diary"><article class="page"><h1>${esc(entry.request)}</h1><p class="sum">${sum}</p>
+  return `${side()}<div class="view diary">${hills(900, 260)}<article class="page"><h1>${esc(entry.request)}</h1><p class="sum">${sum}</p>
     <ol class="log">${rows.map((r) => row(entry, r)).join("")}</ol>${end?.text ? `<p class="answer">${esc(end.text)}</p>` : ""}</article>
-    <aside class="nest">${nest(level, end ? (end.kind === "completed" ? "done" : "idle") : "acting")}<ol><li style="--c:#c97a51">${count === 1 ? "1 gesto feito" : `${count} gestos feitos`}</li></ol>
+    <aside class="map">${trail(entry.id, count, end?.kind === "completed", end ? (end.kind === "completed" ? "done" : "idle") : "acting")}<p>${count === 1 ? "1 gesto feito" : `${count} gestos feitos`}</p>
     <div class="export"><button type="button" data-copy="md">Copiar em Markdown</button><button type="button" data-copy="json">Copiar em JSON</button></div></aside>${form}</div>`;
 }
 
@@ -96,9 +94,11 @@ function settings() {
     ${setRow("Ritmo", "Quanto esperar a tela assentar entre um gesto e outro.", choice("latency", { instant: "Instantâneo", balanced: "Equilibrado", careful: "Cuidadoso" }))}
     ${setRow("Chamar", recording ? "Aperte as teclas juntas, como Alt e Q. Esc desiste." : esc(data.shortcut_problem || "Abre o notch para você pedir, em qualquer programa."), `${recording ? "" : keyCaps(data.config.hotkeys.talk)}<button class="quiet" type="button" data-record>${recording ? "Esperando…" : "Mudar"}</button>`)}
     ${setRow("Parar tudo", "Vale enquanto uma tarefa está em andamento.", keyCaps(data.config.hotkeys.stop))}
+    <h2>Tema</h2><p>Muda o nome, o mascote, as cores e, com a conta pronta, quem pensa.</p>${wardrobe()}
     <h2>Na tela</h2><p>O que aparece enquanto você trabalha.</p>
-    ${setRow("Tema do caderno", "Papel de dia, carvão à noite.", choice("interface.theme", { system: "Do sistema", light: "Claro", dark: "Escuro" }))}
-    ${setRow("Mascote", "Quem mora no notch.", `<select id="mascots" aria-label="Mascote"><option value="pixel">Claude em pixels</option><option value="broto">Broto</option><option value="passaro">Passarinho</option><option value="minha">Minha imagem…</option></select>`)}
+    ${setRow("Claro ou escuro", "Vale para esta janela. A ilha é sempre escura.", choice("interface.theme", { system: "Do sistema", light: "Claro", dark: "Escuro" }))}
+    ${setRow("Animações", calmSystem.matches && data.config.interface.motion === "system" ? "Estão paradas porque o seu sistema pede menos movimento." : "O mascote, a trilha e as transições.", choice("interface.motion", { system: "Do sistema", full: "Sempre", reduced: "Nunca" }))}
+    ${setRow("Mascote", "Quem mora no notch.", `<select id="mascots" aria-label="Mascote"><option value="tema">O do tema</option><option value="broto">Broto</option><option value="passaro">Passarinho</option><option value="minha">Minha imagem…</option></select>`)}
     ${setRow("Esconder o notch", "O atalho e a bandeja continuam valendo.", toggle("Esconder o notch", "interface.hide_hud"))}
     ${setRow("Continuar na bandeja", "Com o notch escondido, fechar o caderno não encerra o app.", toggle("Continuar na bandeja", "interface.close_to_tray"))}
     <h2>Versão</h2><p>Nada é instalado sem o seu clique.</p>${versionRow()}
@@ -110,26 +110,30 @@ function welcome() {
     <p>O ${NAME} usa o mouse e o teclado por você, mostra cada gesto e pergunta antes de enviar, pagar ou apagar.</p>
     <ol><li><span>Entrar com a assinatura que você já usa</span>${!known ? "<span>Conferindo…</span>" : ready ? "<em>Claude Code conectado</em>" : '<button class="quiet" type="button" data-view="settings">Ver as opções</button>'}</li>
     <li><span>Chamar de qualquer lugar</span>${keyCaps(data.config.hotkeys.talk)}</li><li><span>Parar na hora</span>${keyCaps(data.config.hotkeys.stop)}</li></ol>
-    <button class="primary" type="button" data-start ${ready ? "" : "disabled"}>Fazer o primeiro pedido</button></div><div class="hello-art">${nest(3)}</div></div>`;
+    <button class="primary" type="button" data-start ${ready ? "" : "disabled"}>Fazer o primeiro pedido</button></div><div class="hello-art">${trail("chegada", 4, false, "acting")}</div></div>`;
 }
 
 function paintView(keep) {
   const page = root.querySelector(".page, .settings"), top = page?.scrollTop || 0, field = root.querySelector(".write input");
   const draft = field?.value || "", focused = document.activeElement === field, open = [...root.querySelectorAll(".log details")].map((d) => d.open);
+  // O botão em foco é refeito com o resto; o teclado volta para o mesmo lugar.
+  const held = document.activeElement?.closest?.("button") && Object.entries(document.activeElement.dataset).filter(([k]) => k !== "face").map(([k, v]) => `[data-${k}="${CSS.escape(v)}"]`).join("");
   const theme = data.config.interface.theme;
   document.documentElement.dataset.theme = theme === "system" ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : theme;
   root.classList.toggle("solo", view === "welcome");
   root.innerHTML = { diary, settings, welcome }[view]();
-  if ($("mascots")) $("mascots").value = chosen;
+  walkTrail(); paint();
+  if ($("mascots")) $("mascots").value = CAST[chosen] && !FACES[chosen] ? chosen : "tema";
   if ($("mics")) $("mics").value = data.config.speech.microphone || "";
   if (!keep) return;
+  if (held) root.querySelector(`button${held}`)?.focus({ preventScroll: true });
   root.querySelectorAll(".log details").forEach((d, i) => { d.open = !!open[i]; });
   const next = root.querySelector(".page, .settings"); if (next) next.scrollTop = top;
   const input = root.querySelector(".write input"); if (input) { input.value = draft; if (focused) input.focus(); }
 }
 async function refresh(keep = true) { data = await invoke("overview"); paintView(keep); }
 async function open(next) {
-  view = next; problem = ""; recording = false; await refresh(false);
+  view = next; problem = ""; recording = false; choosing = false; await refresh(false);
   if (view === "diary") return;
   await Promise.all([
     invoke("providers").then((found) => { known = found; paintView(true); }),
@@ -156,11 +160,13 @@ root.addEventListener("submit", (e) => {
 root.addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
   const d = b.dataset;
-  if (d.view) open(d.view).catch(fail);
+  if ("menu" in d) toggleMenu();
+  else if (d.dress) putOn(d.dress).catch(fail);
+  else if (d.view) open(d.view).catch(fail);
   else if (d.entry) { chosenId = Number(d.entry); open("diary").catch(fail); }
   else if (d.toggle) save((c) => { const keys = d.toggle.split("."), last = keys.pop(), o = keys.reduce((x, k) => x[k], c); o[last] = !o[last]; }).catch(fail);
   else if (d.set) save((c) => { const keys = d.set.split("."), last = keys.pop(); keys.reduce((x, k) => x[k], c)[last] = d.value; }).catch(fail);
-  else if (d.provider) save((c) => { c.provider = { kind: d.provider, model: null, effort: null, base_url: null, api_key_ref: null }; }).catch(fail);
+  else if (d.provider) { keepHabit(data.config.provider); save((c) => { c.provider = accountFor(d.provider); }).catch(fail); }
   else if (d.own) { const now = data.config.provider; keyForm = d.own === "open" ? { service: serviceOf(now) || "anthropic", model: (serviceOf(now) && now.model) || "", address: now.base_url || "", key: "", problem: "" } : null; paintView(true); }
   else if (d.link) changeLink(d.link, !!d.on).catch(fail);
   else if ("recipe" in d) copyRecipe(b).catch(fail);
@@ -214,4 +220,5 @@ on("voice_install", async (step) => {
 });
 on("update", (status) => { if (!update) return; update.status = status; if (view === "settings") paintView(true); });
 on("view", (next) => open(next).catch(fail));
+addEventListener("dressed", () => { if (data) paintView(true); });
 open(view).catch(fail);

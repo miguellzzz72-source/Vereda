@@ -1,3 +1,5 @@
+<img src="docs/imagens/logo.png" alt="Vereda" width="228">
+
 # Vereda
 
 Um assistente que usa o computador por você. Você pede por escrito ou por voz; ele lê a
@@ -5,11 +7,20 @@ tela, move o mouse, digita, mostra cada gesto e pergunta antes de enviar, pagar,
 apagar. Feito em Rust, com a sua assinatura do Claude, do ChatGPT, do OpenCode, do Kiro ou
 do Grok, ou com uma chave de API sua.
 
-![A ilha fazendo uma tarefa](docs/imagens/notch-agindo.png)
+![O tamanduá anda em cima da ilha enquanto a tarefa acontece](docs/imagens/notch-agindo.png)
 
 | Caderno, claro | Caderno, escuro |
 |---|---|
 | ![](docs/imagens/caderno-claro.png) | ![](docs/imagens/caderno-escuro.png) |
+
+Há quatro temas, trocados no nome, no alto do caderno. O do Vereda é o padrão; os outros três
+combinam com quem já usa o Claude, o Codex ou o OpenCode, e passam a pensar com essa conta.
+
+| Claude | Codex | OpenCode |
+|---|---|---|
+| ![](docs/imagens/notch-claude.png) | ![](docs/imagens/notch-codex.png) | ![](docs/imagens/notch-opencode.png) |
+
+![A escolha do tema](docs/imagens/temas.png)
 
 É um projeto pessoal. O desenho da interface está em [DESIGN.md](DESIGN.md), o do código em
 [ARCHITECTURE.md](ARCHITECTURE.md), e de onde vieram as ideias em [CREDITS.md](CREDITS.md).

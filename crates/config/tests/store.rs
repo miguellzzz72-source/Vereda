@@ -7,7 +7,9 @@ use std::path::PathBuf;
 
 use serde_json::{Map, Value};
 use tempfile::TempDir;
-use vereda_config::{Config, ConfigError, ConfigStore, Migration, Origin, SCHEMA_VERSION, Theme};
+use vereda_config::{
+    Config, ConfigError, ConfigStore, Face, Migration, Motion, Origin, SCHEMA_VERSION, Theme,
+};
 
 fn workspace() -> (TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
@@ -203,4 +205,16 @@ fn invalid_values_are_not_written() {
     let error = ConfigStore::new(path).save(&config).unwrap_err();
     assert!(matches!(error, ConfigError::Invalid(_)));
     assert!(files_in(&dir).is_empty());
+}
+
+/// A janela recebe a aparência por estes nomes, e a configuração a grava pelo outro caminho.
+#[test]
+fn os_nomes_da_aparencia_sao_os_mesmos_nos_dois_lados() {
+    for face in Face::ALL {
+        assert_eq!(serde_json::to_value(face).unwrap(), face.id());
+    }
+    for motion in Motion::ALL {
+        assert_eq!(serde_json::to_value(motion).unwrap(), motion.id());
+    }
+    assert_eq!(Config::default().interface.face, Face::Vereda);
 }

@@ -6,12 +6,12 @@
   addEventListener("unhandledrejection", (e) => broken(e.reason));
   const complain = console.error;
   console.error = (...what) => { broken(what.join(" ")); complain(...what); };
-  const question = new URLSearchParams(location.search), scene = question.get("cena"), theme = question.get("tema") || "light";
+  const question = new URLSearchParams(location.search), scene = question.get("cena"), theme = question.get("luz") || "light";
   const listeners = {}, START = 1767100000;
   const config = {
     schema_version: 1, languages: ["pt-BR"], hotkeys: { talk: "alt+q", stop: "escape" }, provider: { kind: "claude_code", model: null, effort: "high", base_url: null, api_key_ref: null },
     privacy: { send_screenshots: false, send_ui_tree: true, block_password_managers: true, excluded_apps: [] }, limits: {},
-    interface: { theme, hide_hud: false, close_to_tray: true }, latency: "balanced",
+    interface: { theme, face: question.get("tema") || "vereda", motion: question.get("movimento") || "system", hide_hud: false, close_to_tray: true }, latency: "balanced",
     speech: { enabled: true, microphone: null, model_dir: null }, updates: { automatic: true }, guests: { attend: true },
   };
   let clock = 0;
@@ -37,6 +37,7 @@
     providers: () => [["claude_code", null, claude], ["codex", null, codex], ["open_code", null, {}], ["kiro", null, {}], ["grok", "Falta entrar na conta: rode `grok login` no terminal."]].map(([kind, problem, offer]) => ({ kind, problem, offer: { plan: null, default_model: null, models: [], usage: [], ...offer } })),
     links: () => ({ recipe: "{}", problem: null, programs: [["claude_code", "Claude Code", "on"], ["claude_desktop", "Claude, o app de conversa", "off"], ["codex", "Codex", "off"], ["open_code", "OpenCode", "elsewhere"], ["grok", "Grok", "not_installed"]].map(([program, name, state]) => ({ program, name, state, problem: null })) }),
     voice_state: () => ({ installed: true, installing: false, download: 488353808, microphones: ["Microfone USB"] }),
+    save_config: ({ config: next }) => { Object.assign(config, next); fire("look", next.interface); },
     update_state: () => ({ current: "0.1.0", status: { kind: "current" } }),
   };
   window.__TAURI__ = {
@@ -54,6 +55,11 @@
     visita: () => { working("Claude Code"); },
     conta: () => document.querySelector(".account").previousElementSibling.previousElementSibling.previousElementSibling.scrollIntoView(),
     quem: () => document.querySelector("[data-recipe]").closest(".set").scrollIntoView({ block: "end" }),
+    pensando: () => working(),
+    dizendo: () => { working(); fire("trace", { event: { type: "said", text: "Vamos por partes." } }); },
+    menu: () => document.querySelector("[data-menu]").click(),
+    temas: () => document.querySelector(".settings .wardrobe").scrollIntoView({ block: "center" }),
+    vazio: () => { diary.length = 0; fire("view", "diary"); },
     pronto: () => { working(); fire("ended", { kind: "completed", text: "Enviei para a Ana: “Chego às 15h30.”" }); },
   };
   addEventListener("load", () => setTimeout(() => scenes[scene]?.(), 300));
