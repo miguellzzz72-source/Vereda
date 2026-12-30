@@ -577,3 +577,33 @@ fn fechar_uma_janela_minimizada_ou_ausente_nao_quebra() {
     assert_eq!(done.delivery, Delivery::Delivered);
     assert!(!done.evidence.confirms_change());
 }
+
+/// Trocar o texto não pode depender de o teclado já estar no campo, nem apagar um documento.
+#[test]
+fn substituir_troca_so_um_campo_curto() {
+    let args = r#"{"text":"x","replace":true}"#;
+    assert!(call(ToolName::TypeText, args).is_err(), "sem dizer o campo");
+    let args = r#"{"into":"e1","text":"novo","replace":true}"#;
+
+    let raw = desktop();
+    raw.edit_nodes(APP, |nodes| nodes[0].value = Some("rascunho".into()));
+    run(&raw, ToolName::TypeText, args);
+    let sent = inputs(&raw);
+    let all: vereda_domain::Hotkey = "ctrl+a".parse().unwrap();
+    let [.., InputAction::Press(keys), InputAction::TypeText(text)] = &sent[..] else {
+        panic!("esperava selecionar tudo e digitar: {sent:?}");
+    };
+    assert_eq!((*keys, text.as_str()), (all, "novo"));
+
+    let raw = desktop();
+    raw.edit_nodes(APP, |nodes| nodes[0].value = Some("a".repeat(4_001)));
+    failed_with(
+        &run(&raw, ToolName::TypeText, args),
+        &ToolError::TooMuchText,
+    );
+    assert!(
+        !inputs(&raw)
+            .iter()
+            .any(|a| matches!(a, InputAction::Press(_)))
+    );
+}

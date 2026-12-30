@@ -41,28 +41,28 @@
 
 /* `lit` é o destaque sobre a ilha escura; `accent`, sobre o papel. */
 [data-face="vereda"] {
-  --arrow: #c8752f; --h: 74; --t: 1.9; --hd: 60; --td: 2.4;
+  --h: 74; --t: 1.9; --hd: 60; --td: 2.4;
   --island: #332a23; --island-2: #4a3e34; --island-3: #5d4f43; --cream: #fbf0e0; --cream-2: #d3c3b0;
   --lit: #e39a60; --lit-hover: #efac76; --on-lit: #2a1a0e;
   --accent: #c27a3c; --accent-press: #97511b; --accent-hover: #834413; --accent-soft: #f3dcc4; --accent-ink: #8f4a16; --leaf: #7d8648; --leaf-2: #5f6a35;
 }
 [data-face="vereda"][data-theme="dark"] { --accent: #e39a60; --accent-press: #a4602a; --accent-soft: #4d3726; --accent-ink: #edb283; --leaf: #98a35d; --leaf-2: #78834a; }
 [data-face="claude"] {
-  --arrow: #d2683f; --h: 91; --t: 1; --hd: 85; --td: 1;
+  --h: 91; --t: 1; --hd: 85; --td: 1;
   --island: #1f1e1c; --island-2: #393733; --island-3: #55514a; --cream: #f5efe4; --cream-2: #c3bbaf;
   --lit: #d97757; --lit-hover: #e58d6f; --on-lit: #211913;
   --accent: #c96442; --accent-press: #b5532f; --accent-hover: #a3482a; --accent-soft: #ecd9cb; --accent-ink: #a34a29; --leaf: #9aa564; --leaf-2: #7b8548;
 }
 [data-face="claude"][data-theme="dark"] { --accent: #d97757; --accent-press: #b9572f; --accent-soft: #4a3329; --accent-ink: #e39a7c; }
 [data-face="codex"] {
-  --arrow: #3f74ea; --h: 262; --t: .55; --hd: 258; --td: 4;
+  --h: 262; --t: .55; --hd: 258; --td: 4;
   --island: #1b212a; --island-2: #2f3947; --island-3: #45536a; --cream: #f7f4ef; --cream-2: #b3bdcb;
   --lit: #6899f8; --lit-hover: #86aefb; --on-lit: #0a1530;
   --accent: #4577e6; --accent-press: #2c5bcb; --accent-hover: #224cb0; --accent-soft: #dbe5fb; --accent-ink: #2953b8; --leaf: #6c93e4; --leaf-2: #4a6fc0;
 }
 [data-face="codex"][data-theme="dark"] { --accent: #6899f8; --accent-press: #3566d6; --accent-soft: #26365a; --accent-ink: #9dbcfb; }
 [data-face="open_code"] {
-  --arrow: #2b2d30; --h: 75; --t: .4; --hd: 250; --td: 1.3;
+  --h: 75; --t: .4; --hd: 250; --td: 1.3;
   --island: #181b1f; --island-2: #2f3338; --island-3: #484d54; --cream: #f8f4ef; --cream-2: #b5b4b1;
   --lit: #dcd9d4; --lit-hover: #f3f0eb; --on-lit: #16181b;
   --accent: #6f6e6b; --accent-press: #2b2d30; --accent-hover: #101113; --accent-soft: #e2dfda; --accent-ink: #3e3f41; --leaf: #9b9a96; --leaf-2: #77766f;

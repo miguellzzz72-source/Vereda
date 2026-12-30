@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 use vereda_domain::{
-    Capability, ElementAction, ElementHandle, Key, Modifier, Point, UiNode, UiSnapshot, WindowId,
+    ElementAction, ElementHandle, Key, Modifier, Point, UiNode, UiSnapshot, WindowId,
     WindowIdentity, WindowInfo,
 };
 use vereda_platform::{
@@ -135,11 +135,12 @@ impl Accessibility for Shown {
     }
 
     fn invoke(&self, target: &ElementHandle, action: &ElementAction) -> Outcome<()> {
-        let verb = match action.requires() {
-            Capability::Press => "Clicando",
-            Capability::Toggle => "Marcando",
-            Capability::SetValue => "Preenchendo",
-            Capability::Select => "Escolhendo",
+        let verb = match action {
+            ElementAction::Press => "Clicando",
+            ElementAction::SetToggle(_) => "Marcando",
+            ElementAction::SetValue(_) => "Preenchendo",
+            ElementAction::Select => "Escolhendo",
+            ElementAction::Focus => "Entrando",
         };
         let tree = self.inner.ui_tree(target.window)?;
         if let Some(node) = tree.nodes.iter().find(|n| n.id == target.id) {
@@ -242,7 +243,9 @@ impl Permissions for Shown {
 mod tests {
     use std::sync::Mutex;
 
-    use vereda_domain::{ElementId, ElementState, Exclusions, Rect, Role, SnapshotGeneration};
+    use vereda_domain::{
+        Capability, ElementId, ElementState, Exclusions, Rect, Role, SnapshotGeneration,
+    };
     use vereda_platform::fake::{FakeCall, FakeDesktop};
     use vereda_platform::{MouseButton, Shielded};
 

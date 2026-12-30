@@ -378,13 +378,18 @@ impl Accessibility for FakeDesktop {
             .iter_mut()
             .find(|n| n.id == target.id)
             .ok_or(PlatformError::ElementNotFound)?;
-        if !node.capabilities.contains(&action.requires()) {
+        if !node.accepts(action) {
             return Err(PlatformError::UnsupportedAction);
         }
         match action {
             ElementAction::SetToggle(on) => node.state.checked = Some(*on),
             ElementAction::SetValue(text) => node.value = Some(text.as_str().to_owned()),
-            ElementAction::Press | ElementAction::Select => {}
+            ElementAction::Press | ElementAction::Select | ElementAction::Focus => {}
+        }
+        if *action == ElementAction::Focus {
+            for node in &mut window.nodes {
+                node.state.focused = node.id == target.id;
+            }
         }
         window.generation.0 += 1;
         self.record(state, FakeCall::Invoke(*target, action.clone()))

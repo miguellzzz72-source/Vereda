@@ -166,7 +166,7 @@ impl Uia {
             if node.state.protected {
                 return Err(PlatformError::ProtectedField);
             }
-            if !node.state.enabled || !node.capabilities.contains(&action.requires()) {
+            if !node.state.enabled || !node.accepts(&action) {
                 return Err(PlatformError::UnsupportedAction);
             }
             act::perform(&scene.elements[index], &action, ticket)

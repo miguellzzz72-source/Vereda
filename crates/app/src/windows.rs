@@ -111,14 +111,16 @@ fn make_layer(window: &WebviewWindow, click_through: bool) -> Result<(), Box<dyn
 /// em pontos. Fora dele, a janela não existe: nem fundo, nem clique.
 pub fn shape(window: &WebviewWindow, parts: &[[f64; 5]]) -> tauri::Result<()> {
     let scale = window.scale_factor()?;
-    // Arredonda para fora: melhor sobrar um pixel que cortar o desenho.
+    // Arredonda para fora: melhor sobrar um pixel que cortar o desenho. A folga evita que
+    // um 4,9999 da conta de escala vire um pixel a mais.
+    const SLACK: f64 = 0.01;
     let part = |[x, y, w, h, r]: &[f64; 5]| {
-        let (left, top) = ((x * scale).floor(), (y * scale).floor());
+        let (left, top) = ((x * scale + SLACK).floor(), (y * scale + SLACK).floor());
         Part {
             x: left as i32,
             y: top as i32,
-            width: (((x + w) * scale).ceil() - left) as i32,
-            height: (((y + h) * scale).ceil() - top) as i32,
+            width: (((x + w) * scale - SLACK).ceil() - left) as i32,
+            height: (((y + h) * scale - SLACK).ceil() - top) as i32,
             radius: (r * scale).round() as i32,
         }
     };

@@ -16,6 +16,8 @@ pub enum ToolError {
     Covered,
     #[error("o elemento não é um campo de texto")]
     NotEditable,
+    #[error("o campo tem texto demais para ser substituído de uma vez")]
+    TooMuchText,
     #[error("o campo não recebeu ou perdeu o foco")]
     FocusMissed,
     #[error("não há retrato da tela para resolver o elemento")]
@@ -49,6 +51,7 @@ impl ToolError {
             | Self::WindowChanged
             | Self::Covered
             | Self::NotEditable
+            | Self::TooMuchText
             | Self::FocusMissed
             | Self::NoSnapshot
             | Self::ElementNotFound

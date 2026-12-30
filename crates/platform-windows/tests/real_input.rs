@@ -44,8 +44,9 @@ fn send(desktop: &WindowsDesktop, window: &TestWindow, action: &InputAction) {
         "a janela de teste saiu da frente"
     );
     for point in action.points() {
-        let at = desktop.window_at(point).unwrap();
-        assert!(ours(at.map(|w| w.id)), "outra janela está sobre o ponto");
+        // Há quem anime janelas novas com uma cobertura de tela inteira: ela logo sai.
+        let clear = || ours(desktop.window_at(point).unwrap().map(|w| w.id));
+        assert!(wait_until(LIMIT, clear), "outra janela está sobre o ponto");
     }
     SENT_INPUT.store(true, Ordering::SeqCst);
     desktop.send(action).unwrap();
@@ -90,8 +91,15 @@ fn clica_no_campo_e_digita_acentos_e_emoji() {
     let desktop = desktop();
     let window = open_in_front(&desktop);
     let at = window.center_of(EDIT);
+    let mine = cursor();
     send(&desktop, &window, &click(at, 1));
-    assert_eq!(cursor(), at);
+    // O ponteiro é devolvido. A folga é o mouse da pessoa, que pode se mexer no meio.
+    let now = cursor();
+    let far = |a: i32, b: i32| (a - b).abs();
+    assert!(
+        far(now.x, mine.x) + far(now.y, mine.y) < 40,
+        "{now:?} {mine:?}"
+    );
     let focused = || value(&desktop).as_deref() == Some("valor inicial");
     assert!(wait_until(LIMIT, focused));
 
@@ -277,6 +285,13 @@ fn acoes_pela_automacao_mudam_a_janela() {
         .invoke(&handle(&tree, "Lembrar"), &toggle(true))
         .unwrap();
     assert_eq!(window.message(CHECK, BM_GETCHECK, 0), 1);
+
+    let tree = settled(&desktop, &window);
+    desktop
+        .invoke(&handle_to(&tree, field(&tree)), &ElementAction::Focus)
+        .unwrap();
+    let landed = || field(&settled(&desktop, &window)).state.focused;
+    assert!(wait_until(LIMIT, landed));
 
     let tree = settled(&desktop, &window);
     let text = ElementAction::SetValue("ação 😀".into());

@@ -8,6 +8,7 @@ mod desktop;
 mod error;
 pub mod fake;
 mod input;
+mod loan;
 pub mod reading;
 mod shielded;
 mod traits;
@@ -20,6 +21,7 @@ pub use input::{
     CaptureTarget, Frame, HeldKey, InputAction, LaunchTarget, MouseButton, Permission,
     PermissionReport,
 };
+pub use loan::Loan;
 pub use shielded::Shielded;
 pub use traits::{
     Accessibility, Clipboard, DesktopPlatform, Files, InputSynth, Launcher, Permissions, Screen,

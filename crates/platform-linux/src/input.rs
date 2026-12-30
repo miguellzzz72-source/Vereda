@@ -10,7 +10,7 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use vereda_domain::{Hotkey, Modifier, Point};
-use vereda_platform::{HeldKey, InputAction, MouseButton, PlatformError};
+use vereda_platform::{HeldKey, InputAction, Loan, MouseButton, PlatformError};
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{
     BUTTON_PRESS_EVENT, BUTTON_RELEASE_EVENT, ConnectionExt, KEY_PRESS_EVENT, KEY_RELEASE_EVENT,
@@ -33,6 +33,9 @@ const REMAP: Duration = Duration::from_millis(20);
 /// Quanto esperar a pessoa soltar uma tecla dela.
 const PATIENCE: Duration = Duration::from_millis(800);
 const POLL: Duration = Duration::from_millis(15);
+/// Quanto o ponteiro fica no alvo antes de voltar: jogos e alguns menus perguntam onde
+/// ele está um quadro depois do clique.
+const GLANCE: Duration = Duration::from_millis(30);
 /// Caracteres entre uma conferência e outra da janela da frente.
 const TEXT_CHUNK: usize = 16;
 /// Os bits do estado que dizem o leiaute em uso.
@@ -50,6 +53,8 @@ struct State {
     held: Vec<Pressed>,
     /// A tecla exata de cada pedido: o leiaute pode mudar antes de soltar.
     keys: HashMap<HeldKey, u8>,
+    /// O ponteiro da pessoa, enquanto um gesto o usa.
+    loan: Option<Loan>,
 }
 
 pub(crate) struct Synth {
@@ -82,19 +87,58 @@ impl Synth {
         let stops = self.stops.load(Ordering::SeqCst);
         let mut state = self.lock();
         let before = state.held.clone();
+        let points = action.points();
+        // Mover sem botão apertado é ir a um lugar para ficar nele.
+        let stays = matches!(action, InputAction::MovePointer { .. });
+        if !points.is_empty() && !stays && state.loan.is_none() {
+            state.loan = self.pointer().ok().map(Loan::new);
+        }
         let result = self.perform(action, &mut state, stops);
+        if let (Ok(()), Some(loan), Some(last)) = (&result, &mut state.loan, points.last()) {
+            loan.moved(*last);
+        }
         if result.is_err() {
             // O erro da ação é o que importa; o que não soltar continua anotado.
             let _ = self.release(&mut state, &before);
         }
+        self.give_back(&mut state);
         result
+    }
+
+    /// Onde o ponteiro está.
+    fn pointer(&self) -> Result<Point, PlatformError> {
+        let ask = self.display.conn.query_pointer(self.display.root);
+        let reply = ask.map_err(lost)?.reply().map_err(lost)?;
+        Ok(Point {
+            x: reply.root_x.into(),
+            y: reply.root_y.into(),
+        })
+    }
+
+    /// Terminado o gesto, devolve o ponteiro à pessoa. O gesto já aconteceu: não
+    /// conseguir devolver não o transforma em falha.
+    fn give_back(&self, state: &mut State) {
+        if state.held.iter().any(|h| matches!(h, Pressed::Button(_))) {
+            return;
+        }
+        let Some(loan) = state.loan.take().filter(Loan::is_out) else {
+            return;
+        };
+        sleep(GLANCE);
+        let back = self.pointer().map(|now| loan.back(now));
+        let returned = back.and_then(|back| self.move_to(back));
+        let _ = returned
+            .or_else(|_| self.move_to(loan.home()))
+            .and_then(|()| self.display.sync());
     }
 
     pub(crate) fn release_all(&self) -> Result<(), PlatformError> {
         self.stops.fetch_add(1, Ordering::SeqCst);
         let mut state = self.lock();
         state.keys.clear();
-        self.release(&mut state, &[])
+        self.release(&mut state, &[])?;
+        self.give_back(&mut state);
+        Ok(())
     }
 
     /// Solta o que não estava em `keep`. Primeiro os botões: soltar Ctrl antes mudaria
@@ -285,11 +329,15 @@ impl Synth {
         for step in 1..=DRAG_STEPS {
             self.check_stop(stops)?;
             let along = |start: i32, end: i32| start + (end - start) * step / DRAG_STEPS;
-            self.move_to(Point {
+            let at = Point {
                 x: along(from.x, to.x),
                 y: along(from.y, to.y),
-            })?;
+            };
+            self.move_to(at)?;
             self.display.sync()?;
+            if let Some(loan) = &mut state.loan {
+                loan.moved(at);
+            }
             sleep(DRAG_STEP);
         }
         sleep(DRAG_SETTLE);

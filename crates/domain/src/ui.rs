@@ -104,15 +104,20 @@ pub enum ElementAction {
     SetToggle(bool),
     SetValue(TypedText),
     Select,
+    /// Põe o cursor de texto no elemento, sem usar o ponteiro.
+    Focus,
 }
 
 impl ElementAction {
-    pub fn requires(&self) -> Capability {
+    /// O que o elemento precisa oferecer. Receber o foco não é anunciado por todos:
+    /// quem pede confere depois se ele chegou.
+    pub fn requires(&self) -> Option<Capability> {
         match self {
-            Self::Press => Capability::Press,
-            Self::SetToggle(_) => Capability::Toggle,
-            Self::SetValue(_) => Capability::SetValue,
-            Self::Select => Capability::Select,
+            Self::Press => Some(Capability::Press),
+            Self::SetToggle(_) => Some(Capability::Toggle),
+            Self::SetValue(_) => Some(Capability::SetValue),
+            Self::Select => Some(Capability::Select),
+            Self::Focus => None,
         }
     }
 }
@@ -136,6 +141,13 @@ pub struct UiNode {
     pub bounds: Rect,
     pub state: ElementState,
     pub capabilities: Vec<Capability>,
+}
+
+impl UiNode {
+    pub fn accepts(&self, action: &ElementAction) -> bool {
+        let needed = action.requires();
+        needed.is_none_or(|capability| self.capabilities.contains(&capability))
+    }
 }
 
 impl fmt::Debug for UiNode {

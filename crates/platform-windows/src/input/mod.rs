@@ -13,7 +13,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use vereda_domain::{Hotkey, Key, Point, Rect};
-use vereda_platform::{HeldKey, InputAction, MouseButton, Permission, PlatformError};
+use vereda_platform::{HeldKey, InputAction, Loan, MouseButton, Permission, PlatformError};
 use windows::Win32::Foundation::POINT;
 use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromPoint};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -24,7 +24,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_VIRTUALDESK, MOUSEEVENTF_WHEEL, MOUSEINPUT, MapVirtualKeyExW,
     SendInput, VIRTUAL_KEY, VkKeyScanExW,
 };
-use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_SWAPBUTTON};
+use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetSystemMetrics, SM_SWAPBUTTON};
 
 use crate::failure::backend;
 use crate::geometry::{drag_path, to_absolute};
@@ -46,6 +46,9 @@ const DRAG_SETTLE: Duration = Duration::from_millis(60);
 const USER_PATIENCE: Duration = Duration::from_millis(800);
 const POLL: Duration = Duration::from_millis(15);
 const MAX_SCROLL: u32 = 200;
+/// Quanto o ponteiro fica no alvo antes de voltar. Jogos e alguns menus perguntam onde
+/// ele está um quadro depois do clique.
+const GLANCE: Duration = Duration::from_millis(30);
 
 /// Ctrl, Alt, Shift e Win, dos dois lados.
 const MODIFIER_CODES: [u16; 8] = [0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0x5B, 0x5C];
@@ -57,6 +60,8 @@ struct State {
     held: Held,
     /// A tecla exata usada ao apertar: o leiaute pode mudar antes de soltar.
     pressed: HashMap<HeldKey, PhysicalKey>,
+    /// O ponteiro da pessoa, enquanto um gesto o usa.
+    loan: Option<Loan>,
 }
 
 #[derive(Default)]
@@ -79,13 +84,23 @@ impl Synth {
         };
         let mut state = self.lock();
         let before = state.held.clone();
+        let points = action.points();
+        // Mover sem botão apertado é ir a um lugar para ficar nele.
+        let stays = matches!(action, InputAction::MovePointer { .. });
+        if !points.is_empty() && !stays && state.loan.is_none() {
+            state.loan = pointer().map(Loan::new);
+        }
         let result = run.perform(action, &mut state);
+        if let (Ok(()), Some(loan), Some(last)) = (&result, &mut state.loan, points.last()) {
+            loan.moved(*last);
+        }
         if result.is_err() {
             let undo = state.held.releases_since(&before);
             // O erro da ação é o que importa; o que não soltar continua registrado
             // e a parada de emergência tenta de novo.
             let _ = dispatch(&undo, &mut state.held);
         }
+        give_back(&mut state);
         result
     }
 
@@ -95,6 +110,7 @@ impl Synth {
         let releases = state.held.releases();
         dispatch(&releases, &mut state.held)?;
         state.pressed.clear();
+        give_back(&mut state);
         Ok(())
     }
 }
@@ -224,6 +240,9 @@ impl Run<'_> {
             // ponteiro na borda e o caminho continua.
             if let Some(position) = to_absolute(point, desktop) {
                 dispatch(&[move_to(position)], &mut state.held)?;
+                if let Some(loan) = &mut state.loan {
+                    loan.moved(point);
+                }
             }
             std::thread::sleep(DRAG_STEP);
         }
@@ -234,6 +253,30 @@ impl Run<'_> {
             down: false,
         };
         dispatch(&[move_to(end), up], &mut state.held)
+    }
+}
+
+/// Onde o ponteiro está, se o Windows souber dizer.
+fn pointer() -> Option<Point> {
+    let mut raw = POINT::default();
+    // SAFETY: `raw` é nosso e vive até o fim da chamada.
+    unsafe { GetCursorPos(&raw mut raw) }.ok()?;
+    Some(Point { x: raw.x, y: raw.y })
+}
+
+/// Terminado o gesto, devolve o ponteiro à pessoa. O gesto já aconteceu: não conseguir
+/// devolver não o transforma em falha.
+fn give_back(state: &mut State) {
+    if !state.held.buttons.is_empty() {
+        return;
+    }
+    let Some(loan) = state.loan.take().filter(Loan::is_out) else {
+        return;
+    };
+    std::thread::sleep(GLANCE);
+    let back = pointer().and_then(|now| on_screen(loan.back(now)).ok());
+    if let Some(position) = back.or_else(|| on_screen(loan.home()).ok()) {
+        let _ = dispatch(&[move_to(position)], &mut state.held);
     }
 }
 

@@ -1,8 +1,7 @@
 html, body { background: transparent; overflow: hidden; }
 #cursor { position: absolute; left: 0; top: 0; opacity: 0; will-change: transform; }
 #cursor.on { opacity: 1; }
-#arrow { display: block; width: 26px; height: 34px; image-rendering: pixelated; transform-origin: 0 0; }
-.press #arrow { scale: .8; }
-#tag { position: absolute; left: 24px; top: 30px; white-space: nowrap; padding: 4px 11px; border-radius: 14px; background: var(--island); color: var(--cream); box-shadow: inset 0 0 0 1px var(--island-2); font: 500 13px/1.4 var(--sans); }
+#arrow { position: absolute; }
+#tag { position: absolute; left: 20px; top: 24px; white-space: nowrap; padding: 4px 11px; border-radius: 14px; background: var(--island); color: var(--cream); box-shadow: inset 0 0 0 1px var(--island-2); font: 500 13px/1.4 var(--sans); }
 #cursor.left #tag { left: auto; right: 6px; } #cursor.up #tag { top: -30px; }
 .crumb { position: absolute; left: 0; top: 0; width: 4px; height: 4px; background: var(--lit); }

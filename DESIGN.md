@@ -10,8 +10,10 @@ com todos os estados numa página, está em `design/mockup`.
 
 1. **Uma peça que muda de forma.** A ilha nunca abre outra janela para falar: ela cresce,
    encolhe e volta ao repouso. O mascote mora nela, e sobe nela para trabalhar.
-2. **Pixels para o que é vivo, serifa para o que é dito.** Mascote, cursor, migalhas e
-   buritis são blocos. Tudo o que o agente diz é serifa editorial.
+2. **Pixels para o que é vivo, serifa para o que é dito.** Mascote, migalhas e
+   buritis são blocos. Tudo o que o agente diz é serifa editorial. A setinha é a exceção:
+   lisa, preta, de cantos redondos e contorno branco, igual em todos os temas, para ser
+   achada em qualquer fundo e não se confundir com o ponteiro da pessoa.
 3. **O trabalho aparece.** O cursor chega ao alvo antes do gesto, e o mascote avança na
    trilha do caderno a cada gesto feito.
 4. **Perguntar é um cartão, não um alerta.** O texto diz o que vai acontecer, em qual

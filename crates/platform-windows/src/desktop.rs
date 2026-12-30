@@ -126,6 +126,7 @@ impl InputSynth for WindowsDesktop {
     }
 
     fn release_all(&self) -> Result<(), PlatformError> {
+        let _pixels = PhysicalPixels::enter();
         self.synth.release_all()
     }
 }

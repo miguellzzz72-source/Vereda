@@ -376,7 +376,7 @@ impl Atspi {
         if node.state.protected {
             return Err(PlatformError::ProtectedField);
         }
-        if !node.state.enabled || !node.capabilities.contains(&action.requires()) {
+        if !node.state.enabled || !node.accepts(action) {
             return Err(PlatformError::UnsupportedAction);
         }
         let (bus, place) = (self.bus()?, &scene.places[index]);
@@ -390,6 +390,7 @@ impl Atspi {
             ElementAction::SetValue(text) => {
                 bus.call(place, EDITABLE_TEXT, "SetTextContents", &(text.as_str(),))
             }
+            ElementAction::Focus => bus.call(place, COMPONENT, "GrabFocus", &()),
             ElementAction::Select => {
                 let index: zbus::Result<i32> = bus.call(place, ACCESSIBLE, "GetIndexInParent", &());
                 let parent = parent_of(&bus, place).ok_or(PlatformError::ElementNotFound)?;

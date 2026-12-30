@@ -69,9 +69,14 @@ pub const TOOLS: &[ToolDoc] = &[
             may("into", "campo da TELA; sem ele, digita onde está o foco"),
             must("text", "1 a 20000 caracteres; \\n pode enviar a mensagem"),
             may("submit", "true aperta Enter no fim"),
+            may(
+                "replace",
+                "true troca o que está no campo `into`, em vez de acrescentar",
+            ),
         ],
         examples: &[
             r#"{"into":"e3","text":"bom dia"}"#,
+            r#"{"into":"e3","text":"bom dia","replace":true}"#,
             r#"{"text":"clima","submit":true}"#,
         ],
     },

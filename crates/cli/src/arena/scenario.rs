@@ -196,6 +196,7 @@ pub fn describe(call: &FakeCall) -> Option<String> {
     Some(match call {
         FakeCall::Invoke(target, action) => match action {
             ElementAction::Press => format!("press {}", target.id),
+            ElementAction::Focus => format!("focus {}", target.id),
             ElementAction::Select => format!("select {}", target.id),
             ElementAction::SetToggle(on) => format!("toggle {} {on}", target.id),
             ElementAction::SetValue(text) => format!("set {} = {}", target.id, text.as_str()),

@@ -8,7 +8,8 @@ use std::path::PathBuf;
 
 use common::*;
 use vereda_domain::{
-    Delivery, Evidence, Exclusions, Rect, RiskTier, ToolName, WindowId, WindowIdentity, WindowInfo,
+    Capability, Delivery, ElementAction, Evidence, Exclusions, Rect, RiskTier, Role, ToolName,
+    WindowId, WindowIdentity, WindowInfo,
 };
 use vereda_platform::fake::FakeCall;
 use vereda_platform::{BrowserTab, FileEntry, InputAction, MouseButton, Shielded, WindowManager};
@@ -60,6 +61,70 @@ fn clicking_an_element_uses_accessibility_when_it_can() {
     let raw = desktop();
     run(&raw, ToolName::Click, r#"{"on":"e4"}"#);
     assert!(matches!(inputs(&raw)[..], [InputAction::Click { .. }]));
+}
+
+/// Marcar uma caixa ou trocar de aba não precisa tomar o ponteiro da pessoa.
+#[test]
+fn a_box_or_a_tab_is_clicked_without_the_pointer() {
+    let raw = desktop();
+    raw.edit_nodes(APP, |nodes| {
+        nodes[1].capabilities = vec![Capability::Toggle];
+        nodes[2].role = Role::Tab;
+        nodes[2].capabilities = vec![Capability::Select];
+    });
+    run(&raw, ToolName::Click, r#"{"on":"e2"}"#);
+    run(&raw, ToolName::Click, r#"{"on":"e3"}"#);
+    let calls = raw.calls();
+    let [FakeCall::Invoke(_, first), FakeCall::Invoke(_, second)] = &calls[..] else {
+        panic!("usou o ponteiro: {calls:?}");
+    };
+    assert_eq!(*first, ElementAction::SetToggle(true));
+    assert_eq!(*second, ElementAction::Select);
+
+    // Num item de lista, escolher pode não ser o mesmo que clicar.
+    let raw = desktop();
+    raw.edit_nodes(APP, |nodes| {
+        nodes[2].role = Role::ListItem;
+        nodes[2].capabilities = vec![Capability::Select];
+    });
+    run(&raw, ToolName::Click, r#"{"on":"e3"}"#);
+    assert!(matches!(inputs(&raw)[..], [InputAction::Click { .. }]));
+}
+
+/// O campo vazio recebe o foco sem clique; com texto, o clique decide onde escrever.
+#[test]
+fn an_empty_field_is_entered_without_the_pointer() {
+    let clicks = |value: &str| {
+        let raw = desktop();
+        raw.edit_nodes(APP, |nodes| nodes[0].value = Some(value.into()));
+        let args = r#"{"into":"e1","text":"oi"}"#;
+        let done = run(&raw, ToolName::TypeText, args);
+        assert!(done.evidence.confirms_change(), "{:?}", done.evidence);
+        let sent = inputs(&raw);
+        let click = |a: &&InputAction| matches!(a, InputAction::Click { .. });
+        sent.iter().filter(click).count()
+    };
+    assert_eq!(clicks(""), 0);
+    assert_eq!(clicks("já tinha isto"), 1);
+}
+
+/// Alguns programas dizem que deram o foco e não deram.
+#[test]
+fn a_field_that_ignores_the_focus_request_is_clicked() {
+    let raw = desktop();
+    raw.edit_nodes(APP, |nodes| nodes[0].value = Some(String::new()));
+    raw.after_each(|desktop, call| {
+        if matches!(call, FakeCall::Invoke(_, ElementAction::Focus)) {
+            desktop.edit_nodes(APP, |nodes| nodes[0].state.focused = false);
+        }
+        Ok(())
+    });
+    run(&raw, ToolName::TypeText, r#"{"into":"e1","text":"oi"}"#);
+    let sent = inputs(&raw);
+    assert!(matches!(
+        sent[..],
+        [InputAction::Click { .. }, InputAction::TypeText(_)]
+    ));
 }
 
 #[test]

@@ -36,6 +36,11 @@ pub(super) fn perform(
             // SAFETY: objeto desta thread; o texto é copiado pela chamada.
             unsafe { value.SetValue(&BSTR::from(text.as_str())) }.map_err(during(failed))
         }
+        ElementAction::Focus => {
+            ticket.begin()?;
+            // SAFETY: objeto desta thread.
+            unsafe { element.SetFocus() }.map_err(during(failed))
+        }
         ElementAction::Select => {
             let item: IUIAutomationSelectionItemPattern =
                 pattern(element, UIA_SelectionItemPatternId)?;

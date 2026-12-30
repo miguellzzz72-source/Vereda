@@ -9,6 +9,9 @@ use crate::handler::ToolHandler;
 use crate::observed::Outcome;
 use crate::typing;
 
+/// O maior texto que a digitação substitui sozinha.
+const REPLACED: usize = 4_000;
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct TypeText {
@@ -18,6 +21,9 @@ pub(crate) struct TypeText {
     /// Aperta Enter ao terminar.
     #[serde(default)]
     submit: bool,
+    /// Põe o texto no lugar do que está no campo.
+    #[serde(default)]
+    replace: bool,
 }
 
 impl ToolHandler for TypeText {
@@ -34,6 +40,10 @@ impl ToolHandler for TypeText {
         require(
             !self.text.as_str().contains(control),
             "text só aceita quebra de linha (\\n) como caractere de controle",
+        )?;
+        require(
+            !self.replace || self.into.is_some(),
+            "para substituir, diga o campo em into",
         )
     }
 
@@ -51,12 +61,24 @@ impl ToolHandler for TypeText {
         context.require_front()?;
         let text = self.text.as_str();
         let field = match self.into {
-            Some(field) => reach(context, field.0)?,
+            Some(field) => reach(context, field.0, self.replace)?,
             None => typing::focus(context)?,
         };
         let before = match self.into {
             Some(field) => typing::value(context, field.0)?,
             None => String::new(),
+        };
+        let before = if self.replace {
+            // Num documento, "selecionar tudo" levaria junto o que ninguém pediu para apagar.
+            if before.chars().count() > REPLACED {
+                return Err(ToolError::TooMuchText);
+            }
+            typing::require_focus(context, &field)?;
+            let all: Hotkey = "ctrl+a".parse().map_err(|_| ToolError::Unsupported)?;
+            context.send(&InputAction::Press(all))?;
+            String::new()
+        } else {
+            before
         };
         typing::type_text(context, &field, text)?;
         if self.submit {
@@ -75,12 +97,22 @@ impl ToolHandler for TypeText {
 }
 
 /// Dá foco ao campo, clicando só se for preciso, e confere que ele chegou lá.
-fn reach(context: &ToolContext<'_>, field: ElementId) -> Result<UiNode, ToolError> {
-    if !typing::is_editable(context.node(field)?) {
+///
+/// Sem o clique, o cursor de texto pode cair no começo do campo: só serve quando ele
+/// está vazio ou o que há nele vai ser trocado.
+fn reach(context: &ToolContext<'_>, field: ElementId, replace: bool) -> Result<UiNode, ToolError> {
+    let node = context.node(field)?;
+    if !typing::is_editable(node) {
         return Err(ToolError::NotEditable);
     }
     let at = context.point_of(field)?;
     if let Some(focused) = typing::landed(context, field)? {
+        return Ok(focused);
+    }
+    let empty = node.value.as_deref().is_some_and(|v| v.trim().is_empty());
+    if (empty || replace)
+        && let Some(focused) = typing::enter(context, field)?
+    {
         return Ok(focused);
     }
     context.send(&InputAction::Click {

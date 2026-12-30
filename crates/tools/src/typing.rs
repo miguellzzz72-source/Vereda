@@ -1,6 +1,6 @@
 //! Digitação em pedaços, sempre no mesmo campo.
 
-use vereda_domain::{Capability, ElementId, Evidence, Role, TypedText, UiNode};
+use vereda_domain::{Capability, ElementAction, ElementId, Evidence, Role, TypedText, UiNode};
 use vereda_platform::{InputAction, PlatformError};
 
 use crate::context::ToolContext;
@@ -10,6 +10,8 @@ use crate::error::ToolError;
 const CHUNK_CHARS: usize = 64;
 /// Quantas vezes conferir se o foco chegou ao campo depois do clique.
 const FOCUS_CHECKS: u32 = 10;
+/// O mesmo sem clique: se o campo não responde logo, clicar resolve.
+const QUICK_CHECKS: u32 = 3;
 
 pub(crate) fn is_editable(node: &UiNode) -> bool {
     matches!(node.role, Role::TextField | Role::ComboBox)
@@ -33,6 +35,28 @@ pub(crate) fn landed(
     let node = node.ok_or(ToolError::ElementNotFound)?;
     let focused = context.platform().focused_element()?;
     Ok(focused.filter(|f| is_editable(f) && node.bounds.contains(f.bounds.center())))
+}
+
+/// Pede o foco sem usar o ponteiro. `None` se o campo não aceitou: nada mudou nele, e
+/// clicar continua sendo seguro.
+pub(crate) fn enter(
+    context: &ToolContext<'_>,
+    field: ElementId,
+) -> Result<Option<UiNode>, ToolError> {
+    context.require_front()?;
+    let handle = context.handle(field)?;
+    if (context.effect(|p| p.invoke(&handle, &ElementAction::Focus))).is_err() {
+        context.check_cancelled()?;
+        return Ok(None);
+    }
+    for _ in 0..QUICK_CHECKS {
+        context.check_cancelled()?;
+        if let Some(focused) = landed(context, field)? {
+            return Ok(Some(focused));
+        }
+        context.pause_step();
+    }
+    Ok(None)
 }
 
 /// Espera um pouco o clique dar foco ao campo.

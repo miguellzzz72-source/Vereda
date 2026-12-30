@@ -1,5 +1,5 @@
 use serde::Deserialize;
-use vereda_domain::{Capability, ElementAction, ElementId, ToolName};
+use vereda_domain::{Capability, ElementAction, ElementId, Role, ToolName, UiNode};
 use vereda_platform::{InputAction, MouseButton};
 
 use crate::args::{Button, ElementRef, PointArg, exactly_one, require};
@@ -37,9 +37,9 @@ impl ToolHandler for Click {
         if let Some(element) = self.on {
             let node = context.node(element.0)?;
             let plain = button == MouseButton::Left && self.count == 1;
-            if plain && node.capabilities.contains(&Capability::Press) {
+            if let Some(action) = without_pointer(node).filter(|_| plain) {
                 let handle = context.handle(element.0)?;
-                context.effect(|p| p.invoke(&handle, &ElementAction::Press))?;
+                context.effect(|p| p.invoke(&handle, &action))?;
                 return Ok(Outcome::changed());
             }
         }
@@ -50,6 +50,24 @@ impl ToolHandler for Click {
             count: self.count,
         })?;
         Ok(Outcome::changed())
+    }
+}
+
+/// O que faz o mesmo que um clique neste elemento, sem tomar o ponteiro da pessoa.
+///
+/// Num item de lista não há garantia: escolher pode só marcar, e clicar, abrir.
+fn without_pointer(node: &UiNode) -> Option<ElementAction> {
+    let can = |capability| node.capabilities.contains(&capability);
+    if can(Capability::Press) {
+        return Some(ElementAction::Press);
+    }
+    match node.role {
+        Role::CheckBox if can(Capability::Toggle) => node
+            .state
+            .checked
+            .map(|checked| ElementAction::SetToggle(!checked)),
+        Role::RadioButton | Role::Tab if can(Capability::Select) => Some(ElementAction::Select),
+        _ => None,
     }
 }
 

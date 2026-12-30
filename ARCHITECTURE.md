@@ -138,6 +138,13 @@ alcança o computador.
 | Segredos | Gerenciador de Credenciais | Secret Service |
 | Abrir programas | menu Iniciar, pelo nome exato | arquivos `.desktop`, pelo nome exato |
 
+**O ponteiro é da pessoa.** Botões, caixas, opções e abas são acionados pela acessibilidade, e um
+campo vazio recebe o foco por ela: nada disso move o mouse. O que só o mouse faz (clicar num
+ponto da imagem, rolar, arrastar, desenhar) toma o ponteiro emprestado e o devolve ao terminar
+(`platform::Loan`), somando o que a pessoa tiver movido no meio. Num clique são cerca de 30 ms,
+porque jogos e alguns menus perguntam onde ele está um quadro depois. Um menu que só fica aberto
+com o mouse em cima pode fechar quando o ponteiro volta.
+
 O que é igual nos dois (escolher quais elementos mostrar, dar números estáveis, contar
 gerações) fica em `platform::reading`. A diferença entre sistemas é resolvida em `app` e `cli`
 na hora de montar, e não dentro da lógica.

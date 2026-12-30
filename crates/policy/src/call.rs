@@ -303,6 +303,8 @@ struct TypeArgs {
     text: String,
     #[serde(default)]
     submit: bool,
+    #[serde(default, rename = "replace")]
+    _replace: bool,
 }
 
 #[derive(Deserialize)]
