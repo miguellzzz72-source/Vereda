@@ -39,6 +39,8 @@ pub enum ProviderError {
     Auth,
     #[error("o limite de uso do provedor foi atingido")]
     Quota,
+    #[error("o limite dos modelos gratuitos acabou")]
+    FreeLimit,
     #[error("a conexão com o provedor caiu")]
     Disconnected,
     #[error("o provedor está sobrecarregado ou fora do ar")]
@@ -73,6 +75,7 @@ impl ProviderError {
             Self::Timeout(_) => ProviderErrorKind::Timeout,
             Self::Auth => ProviderErrorKind::Auth,
             Self::Quota => ProviderErrorKind::Quota,
+            Self::FreeLimit => ProviderErrorKind::FreeLimit,
             Self::Disconnected | Self::Closed => ProviderErrorKind::Disconnected,
             _ => ProviderErrorKind::Unknown,
         }
@@ -85,6 +88,7 @@ impl ProviderError {
             self,
             Self::Timeout(_)
                 | Self::Quota
+                | Self::FreeLimit
                 | Self::Disconnected
                 | Self::Unavailable
                 | Self::NotInstalled(_)

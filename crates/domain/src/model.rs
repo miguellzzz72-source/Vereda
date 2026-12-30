@@ -106,6 +106,8 @@ pub enum ProviderErrorKind {
     Timeout,
     Auth,
     Quota,
+    /// O provedor limita os modelos gratuitos quando usados por outro programa.
+    FreeLimit,
     Disconnected,
     /// O provedor não disse o que houve de forma estruturada.
     Unknown,

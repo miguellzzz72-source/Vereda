@@ -209,7 +209,7 @@ function ended(end) {
   }
   if (end.kind === "cancelled") { setState("cancelled", pill(text("Parei."), "idle")); return rest(1600); }
   const again = '<button class="yes" type="button" data-do="again">Tentar de novo</button>', choose = '<button class="no" type="button" data-do="settings">Abrir os ajustes</button>';
-  const note = { auth: "Entre de novo na conta do provedor e tente outra vez.", quota: "Espere ela voltar ou escolha outro provedor.", stalled: "Tente explicar de outro jeito." }[end.kind] || end.text;
+  const note = { auth: "Entre de novo na conta do provedor e tente outra vez.", quota: "Espere ela voltar ou escolha outro provedor.", free_limit: "O OpenCode limita os modelos gratuitos dele em outros programas. Escolha outro modelo em Ajustes, em Quem pensa.", stalled: "Tente explicar de outro jeito." }[end.kind] || end.text;
   setState("trouble", card(`${say(ENDINGS[end.kind] || ENDINGS.failed)}<p class="note">${esc(note)}</p><div class="acts">${again}${choose}</div>`, "trouble"));
 }
 on("ended", ended);

@@ -45,6 +45,6 @@ const TOOLS = {
 };
 const ENDINGS = {
   cancelled: "Parei.", left: "A visita acabou.", work: "Isto pede um trabalho.", stalled: "Não consegui avançar.", step_limit: "Cheguei ao limite de passos.", failed: "Algo deu errado.",
-  timeout: "O modelo não respondeu a tempo.", disconnected: "Perdi a conexão.", auth: "Seu login expirou.", quota: "Sua cota acabou por agora.",
+  timeout: "O modelo não respondeu a tempo.", disconnected: "Perdi a conexão.", auth: "Seu login expirou.", quota: "Sua cota acabou por agora.", free_limit: "O limite gratuito acabou.",
   unknown: "O modelo não respondeu.",
 };

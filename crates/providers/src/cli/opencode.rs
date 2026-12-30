@@ -148,6 +148,7 @@ fn structured_failure(error: &Value) -> ProviderError {
     match error["type"].as_str() {
         Some("provider.auth") => ProviderError::Auth,
         Some("provider.quota") => ProviderError::Quota,
+        Some("provider.free-limit") => ProviderError::FreeLimit,
         Some("provider.timeout") => ProviderError::Timeout(TimeoutPhase::Provider),
         Some("provider.transport") => ProviderError::Disconnected,
         Some("provider.internal") => ProviderError::Unavailable,
