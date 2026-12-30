@@ -20,17 +20,17 @@ function side() {
 }
 const current = () => data.diary.find((e) => e.id === chosenId) || data.diary.at(-1);
 
-const form = '<form class="write"><input maxlength="8000" aria-label="Pedido" placeholder="Peça alguma coisa"><button class="primary" type="submit">Pedir</button></form>';
+const ask = () => `<form class="write"><input maxlength="8000" aria-label="Pedido" placeholder="${MODES[mode].ask}">${mode === "talk" ? '<button class="see" type="button" data-look title="Leva a janela que está atrás desta, só desta vez">Olhar a janela</button>' : ""}<button class="primary" type="submit">${mode === "talk" ? "Enviar" : "Pedir"}</button></form>`;
 function diary() {
   const entry = current();
-  if (!entry) return `${side()}<div class="view diary">${hills(900, 260)}<div class="empty">${mascotTag("idle", 76)}<h1>O que vamos fazer?</h1><p>Escreva abaixo ou use ${keyCaps(data.config.hotkeys.talk)} em qualquer lugar.</p></div><div></div>${form}</div>`;
+  if (!entry) return `${side()}<div class="view diary">${hills(900, 260)}<div class="empty">${mascotTag("idle", 76)}<h1>${mode === "general" ? "O que vamos fazer?" : MODES[mode].ask}</h1><p>Escreva abaixo ou use ${keyCaps(data.config.hotkeys.talk)} em qualquer lugar.</p></div><div></div>${ask()}</div>`;
   const { rows, took, count } = lines(entry), end = entry.ending;
   const when = new Date(entry.started * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
   const sum = !end ? "Acontecendo agora." : `Às ${when}. ${end.kind === "completed" ? "Levou" : `${ENDINGS[end.kind] || "Parou para perguntar."} Foram`} ${Math.max(1, Math.round(took / 1000))} segundos.`;
   return `${side()}<div class="view diary">${hills(900, 260)}<article class="page"><h1>${esc(entry.request)}</h1><p class="sum">${sum}</p>
     <ol class="log">${rows.map((r) => row(entry, r)).join("")}</ol>${end?.text ? `<p class="answer">${esc(end.text)}</p>` : ""}</article>
     <aside class="map">${trail(entry.id, count, end?.kind === "completed", end ? (end.kind === "completed" ? "done" : "idle") : "acting")}<p>${count === 1 ? "1 gesto feito" : `${count} gestos feitos`}</p>
-    <div class="export"><button type="button" data-copy="md">Copiar em Markdown</button><button type="button" data-copy="json">Copiar em JSON</button></div></aside>${form}</div>`;
+    <div class="export"><button type="button" data-copy="md">Copiar em Markdown</button><button type="button" data-copy="json">Copiar em JSON</button></div></aside>${ask()}</div>`;
 }
 
 const setRow = (name, about, control) => `<div class="set"><div><b>${name}</b><p>${about}</p></div>${control}</div>`;
@@ -120,7 +120,7 @@ function paintView(keep) {
   const theme = data.config.interface.theme;
   document.documentElement.dataset.theme = theme === "system" ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : theme;
   root.classList.toggle("solo", view === "welcome");
-  root.innerHTML = { diary, settings, welcome, new: newJob, job: jobPage }[view]();
+  root.innerHTML = { diary, settings, welcome, new: newJob, job: jobPage, sheet: sheetPage, code: codePage }[view]();
   walkTrail(); paint();
   if ($("mascots")) $("mascots").value = CAST[chosen] && !FACES[chosen] ? chosen : "tema";
   if ($("mics")) $("mics").value = data.config.speech.microphone || "";
@@ -136,6 +136,7 @@ async function open(next) {
   if (next === "new") jobNote = "";
   view = next; problem = ""; recording = false; choosing = false; await refresh(false);
   if (view === "diary") return;
+  if (view === "sheet" || view === "code") return;
   if (view === "new" || view === "job") { if (!known) invoke("providers").then((found) => { known = found; paintView(true); }).catch(fail); return; }
   await Promise.all([
     invoke("providers").then((found) => { known = found; paintView(true); }),
@@ -156,6 +157,7 @@ async function save(change) {
 root.addEventListener("submit", (e) => {
   e.preventDefault();
   if (e.target.id === "own") return useOwn();
+  if (e.target.id === "sheet") return saveSheet().catch(fail);
   if ("wish" in e.target.dataset) return sendWish(e.target);
   const input = e.target.querySelector("input"), text = input.value.trim(); if (!text) return;
   chosenId = null; input.value = ""; invoke("ask", { text }).catch(fail);

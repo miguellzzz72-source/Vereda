@@ -21,6 +21,7 @@ mod facts;
 mod ledger;
 mod refusal;
 mod request;
+mod scope;
 mod screen;
 
 use std::collections::HashSet;
@@ -42,6 +43,7 @@ pub use refusal::{
     ConsentNeeded, ForeignAction, Hold, ObservationError, Refusal, Rejection, RunError,
 };
 pub use request::{ActionRequest, Fence, ProviderReadiness, StepOrigin};
+pub use scope::Scope;
 pub use screen::ObservationTicket;
 
 use ledger::{Journal, StepLog};
@@ -100,6 +102,7 @@ impl State {
 /// identidade do gate.
 #[derive(Debug)]
 struct Shared {
+    scope: Scope,
     rules: RuleSet,
     verifier: ConsentVerifier,
     cancel: AtomicU64,
@@ -175,6 +178,11 @@ impl ExecutionGate {
     ///
     /// A autoridade do mesmo canal de `verifier` deve ficar só com a interface.
     pub fn new(rules: RuleSet, verifier: ConsentVerifier) -> Self {
+        Self::within(Scope::default(), rules, verifier)
+    }
+
+    /// Um gate que só conhece as ferramentas de um modo.
+    pub fn within(scope: Scope, rules: RuleSet, verifier: ConsentVerifier) -> Self {
         let state = State {
             run: None,
             used_runs: HashSet::new(),
@@ -191,6 +199,7 @@ impl ExecutionGate {
         };
         Self {
             shared: Arc::new(Shared {
+                scope,
                 rules,
                 verifier,
                 cancel: AtomicU64::new(0),

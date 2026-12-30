@@ -91,7 +91,7 @@ function paintPerch(f) {
   }
   const unit = crisp(actor.unit), span = Math.ceil(SPAN / unit / 2) * 2;
   const x = stroll(actor, Math.floor(islandWidth / unit)), look = CAST[living()].look(perchPose, f, still ? 999 : f - perchSince);
-  const key = JSON.stringify([look, x, facing, climbed, unit, face]);
+  const key = JSON.stringify([look, x, facing, climbed, unit, face, mode]);
   if (key === perchKey) return;
   perchKey = key;
   sketch.width = actor.w; sketch.height = actor.h;

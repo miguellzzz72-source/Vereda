@@ -21,6 +21,7 @@ use crate::process;
 const SILENCE: Duration = Duration::from_secs(20 * 60);
 const LONGEST: Duration = Duration::from_secs(3 * 60 * 60);
 const TOOLS: &str = "Read,Edit,Write,Glob,Grep,Bash";
+const READING: &str = "Read,Glob,Grep";
 const RULES: &str = "\
 Você trabalha numa cópia do projeto, conduzido por um programa que confere tudo. Faça só a \
 etapa pedida, siga as convenções que encontrar no projeto (leia CLAUDE.md, AGENTS.md ou \
@@ -90,6 +91,8 @@ pub struct ClaudeWorker {
     executable: PathBuf,
     model: Option<String>,
     folder: PathBuf,
+    tools: &'static str,
+    rules: &'static str,
     /// Só os testes usam, para apontá-lo para um servidor local.
     env: Vec<(String, String)>,
     open: Option<Open>,
@@ -101,7 +104,7 @@ impl std::fmt::Debug for ClaudeWorker {
     }
 }
 
-fn arguments(model: Option<&str>) -> Vec<OsString> {
+fn arguments(model: Option<&str>, tools: &str, rules: &str) -> Vec<OsString> {
     let mut args: Vec<OsString> = [
         "--print",
         "--input-format",
@@ -119,7 +122,7 @@ fn arguments(model: Option<&str>) -> Vec<OsString> {
         "--no-chrome",
         "--no-session-persistence",
         "--tools",
-        TOOLS,
+        tools,
         // Cada passo com efeito pergunta, e quem responde somos nós.
         "--permission-mode",
         "manual",
@@ -128,7 +131,7 @@ fn arguments(model: Option<&str>) -> Vec<OsString> {
         "--permission-prompt-tool",
         "stdio",
         "--append-system-prompt",
-        RULES,
+        rules,
     ]
     .iter()
     .map(OsString::from)
@@ -165,8 +168,20 @@ impl ClaudeWorker {
             executable,
             model,
             folder: folder.to_owned(),
+            tools: TOOLS,
+            rules: RULES,
             env: Vec::new(),
             open: None,
+        }
+    }
+
+    /// Um que só lê: as ferramentas de escrever e de rodar nem são oferecidas a ele.
+    #[must_use]
+    pub(crate) fn reading(self, rules: &'static str) -> Self {
+        Self {
+            tools: READING,
+            rules,
+            ..self
         }
     }
 
@@ -179,7 +194,7 @@ impl ClaudeWorker {
     fn start(&self) -> Result<Open, WorkerError> {
         let mut command = Command::new(&self.executable);
         command
-            .args(arguments(self.model.as_deref()))
+            .args(arguments(self.model.as_deref(), self.tools, self.rules))
             .current_dir(&self.folder)
             .env_clear()
             .envs(process::environment(true))
@@ -228,7 +243,12 @@ impl Open {
         }
     }
 
-    async fn serve(&mut self, order: &str, gate: &dyn Gate) -> Result<String, WorkerError> {
+    async fn serve(
+        &mut self,
+        order: &str,
+        gate: &dyn Gate,
+        allowed: &str,
+    ) -> Result<String, WorkerError> {
         let message = json!({"type": "user", "message": {"role": "user", "content": order}});
         self.say(&message).await?;
         loop {
@@ -241,7 +261,7 @@ impl Open {
                     let tools = event["tools"].as_array().ok_or(WorkerError::Unexpected)?;
                     let known = |tool: &Value| {
                         tool.as_str()
-                            .is_some_and(|name| TOOLS.split(',').any(|t| t == name))
+                            .is_some_and(|name| allowed.split(',').any(|t| t == name))
                     };
                     if alien || !tools.iter().all(known) {
                         return Err(WorkerError::Unexpected);
@@ -296,7 +316,7 @@ impl Worker for ClaudeWorker {
             Some(open) => open,
             None => self.start()?,
         };
-        let done = tokio::time::timeout(LONGEST, open.serve(order, gate)).await;
+        let done = tokio::time::timeout(LONGEST, open.serve(order, gate, self.tools)).await;
         let told = done.map_err(|_| WorkerError::Stalled)??;
         self.open = Some(open);
         Ok(told)

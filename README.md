@@ -68,6 +68,20 @@ confirmo que ficaram desligadas: uma delas poderia agir no computador por fora d
 A chave é conferida com o serviço antes de ser salva e fica no Gerenciador de Credenciais do
 Windows, nunca num arquivo. Ela também nunca é reaproveitada num endereço diferente.
 
+## Modos
+
+O modo aparece ao lado do mascote no notch (Tab troca) e no alto do caderno.
+
+| Modo | O que faz | O que pode tocar |
+|---|---|---|
+| Geral | qualquer pedido | tudo, perguntando antes do que é sério |
+| Conversa | fala e explica | nada; só olha a janela quando você manda |
+| Venda | responde o cliente com o que está na sua ficha | escreve na caixa; todo clique pergunta, e enviar é com você |
+| Programação | lê um projeto e responde | nada; o que exige mudança vira um trabalho longo |
+
+O limite é cumprido pelo programa, não só pedido ao modelo. As regras estão em
+[design/modos](design/modos/REGRAS.md).
+
 ## Trabalhos longos
 
 No caderno, **Novo trabalho** recebe só o resultado que você quer e a pasta de um projeto com git.

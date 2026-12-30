@@ -486,3 +486,27 @@ fn o_debug_nao_mostra_texto_do_usuario() {
     let leaked = debug.contains("senha123") || debug.contains("Mensagem");
     assert!(!leaked, "{debug}");
 }
+
+/// O texto de um cliente pode convencer o modelo; não convence o gate.
+#[test]
+fn o_modo_limita_as_ferramentas_e_faz_o_clique_perguntar() {
+    use vereda_config::{Mode, Modes};
+    use vereda_orchestrator::Manner;
+
+    let modes = |current| Modes {
+        current,
+        ..Modes::default()
+    };
+    let desk = Desk::within(Manner::of(&modes(Mode::Sales)).scope);
+    let open = desk.gate.evaluate(&desk.open_url(1), &desk.live(), None);
+    assert_eq!(rejected(open), Rejection::OutOfScope);
+    // Negrito passa sozinho no Geral; aqui, nenhum clique passa sem a pessoa.
+    desk.ask(&desk.click(2, BOLD));
+    drop(desk.authorized_permit(&desk.click(3, SEND)));
+
+    let desk = Desk::within(Manner::of(&modes(Mode::Talk)).scope);
+    for request in [desk.click(1, BOLD), desk.press(2, "tab"), desk.open_url(3)] {
+        let tried = desk.gate.evaluate(&request, &desk.live(), None);
+        assert_eq!(rejected(tried), Rejection::OutOfScope);
+    }
+}

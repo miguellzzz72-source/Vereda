@@ -7,6 +7,8 @@ use std::fmt::Write;
 
 use vereda_domain::ToolName;
 
+use crate::gate::Scope;
+
 /// Um argumento, como o modelo o vê.
 #[derive(Debug)]
 pub struct ArgDoc {
@@ -334,9 +336,9 @@ em qualquer página.",
 ];
 
 /// A lista de ferramentas, como vai no prompt.
-pub(crate) fn render() -> String {
+pub(crate) fn render(scope: &Scope) -> String {
     let mut out = String::new();
-    for doc in TOOLS {
+    for doc in TOOLS.iter().filter(|doc| scope.has(doc.tool)) {
         // Escrever em `String` não falha.
         let _ = writeln!(out, "- {}: {}", doc.tool.as_str(), doc.about);
         for arg in doc.args {

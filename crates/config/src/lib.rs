@@ -12,8 +12,10 @@ pub use error::{ConfigError, Violation, Violations};
 pub use latency::{LatencyProfile, Timings};
 pub use migrate::{MIGRATIONS, Migration};
 pub use schema::{
-    Config, Hotkeys, Interface, Limits, PrivacySettings, ProviderSettings, SCHEMA_VERSION, Speech,
-    Updates,
+    Config, Hotkeys, Interface, Limits, Modes, PrivacySettings, ProviderSettings, SCHEMA_VERSION,
+    SalesSheet, Speech, Updates,
 };
 pub use store::{ConfigStore, Loaded, Origin};
-pub use types::{ApiBaseUrl, ApiBaseUrlError, Face, LanguageTag, LanguageTagError, Motion, Theme};
+pub use types::{
+    ApiBaseUrl, ApiBaseUrlError, Face, LanguageTag, LanguageTagError, Mode, Motion, Theme,
+};

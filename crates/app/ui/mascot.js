@@ -94,7 +94,7 @@ function paint() {
     if (el.key !== el.dataset.pose) { el.key = el.dataset.pose; el.since = frame; }
     const base = CAST[el.dataset.who || living()], actor = el.dataset.big ? { ...base, ...base.big } : base;
     const age = still ? 999 : frame - el.since, f = still ? 5 : frame;
-    const look = actor.look?.(el.dataset.pose, f, age), drawn = look && `${el.dataset.who || living()} ${JSON.stringify(look)}`;
+    const look = actor.look?.(el.dataset.pose, f, age), drawn = look && `${mode} ${el.dataset.who || living()} ${JSON.stringify(look)}`;
     // Parado entre um gesto e outro, não há o que redesenhar.
     if (drawn && drawn === el.drawn) continue;
     el.drawn = drawn;

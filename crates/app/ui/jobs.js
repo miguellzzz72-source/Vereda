@@ -19,7 +19,7 @@ const labelOf = (j) => { const s = stateOf(j); return s === "working" ? `Etapa $
 
 function jobList() {
   const rows = work.jobs.map((j) => `<button type="button" class="job" data-job="${esc(j.id)}" ${view === "job" && j.id === jobId ? 'aria-current="true"' : ""}><span>${esc(j.goal)}</span><i class="lamp ${stateOf(j)}"></i><small>${labelOf(j)}</small></button>`).join("");
-  return `<button type="button" class="new" data-view="new">Novo trabalho</button>${rows ? `<h3>Trabalhos</h3>${rows}` : ""}`;
+  return `${modeGrid()}${modeStart()}${rows ? `<h3>Trabalhos</h3>${rows}` : ""}`;
 }
 const pickOne = (name, now, options) => `<select data-plan="${name}">${Object.entries(options).map(([v, l]) => `<option value="${v}" ${v === now ? "selected" : ""}>${l}</option>`).join("")}</select>`;
 const stepRow = (cls, name, about = "", side = "") => `<li class="${cls}"><b>${esc(name)}</b><em>${side}</em>${about ? `<p>${about}</p>` : ""}</li>`;

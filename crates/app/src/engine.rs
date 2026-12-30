@@ -9,26 +9,29 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot;
-use vereda_config::{Config, ConfigStore};
+use vereda_config::{Config, ConfigStore, Mode};
 use vereda_domain::{ProviderKind, SecretStore, TraceRecord, WindowIdentity};
+use vereda_foreman::{Reader, Reply};
 use vereda_mcp::{Remote, link, unhurried};
 use vereda_orchestrator::gate::ExecutionGate;
 use vereda_orchestrator::{
-    ExtractiveCompactor, Failure, Held, Outcome, RunHandle, Session, SessionParts, SessionSettings,
+    ExtractiveCompactor, Failure, Held, Manner, Outcome, RunHandle, Session, SessionParts,
+    SessionSettings,
 };
 use vereda_platform::{DesktopPlatform, Shielded};
 use vereda_policy::{RuleSet, consent_channel};
 use vereda_providers::{ProviderAdapter, ProviderRegistry, ProviderSpec, ScriptedAdapter};
 
 use crate::guests::{self, Lobby};
-use crate::shown::Shown;
+use crate::shown::{Gesture, Shown};
 use crate::stage::{IslandConsent, Publisher, Stage};
 
 /// Quantos pedidos o caderno guarda enquanto o app está aberto.
 const DIARY_LIMIT: usize = 50;
 
 enum Order {
-    Ask(String),
+    /// Com `true`, a pessoa mandou olhar a janela da frente.
+    Ask(String, bool),
     /// Outro programa, com este nome, pediu algo.
     Visit(String),
     Reload,
@@ -112,6 +115,8 @@ pub struct Shared {
     pub guest_problem: Mutex<Option<String>>,
     remote: Arc<Remote>,
     handle: Mutex<Option<RunHandle>>,
+    /// Interrompe a leitura de um projeto, que não passa por uma sessão.
+    reading: Mutex<Option<oneshot::Sender<()>>>,
     front: Mutex<Option<WindowIdentity>>,
     platform: Mutex<Option<Arc<dyn DesktopPlatform>>>,
 }
@@ -181,6 +186,7 @@ impl Engine {
             guest_problem: Mutex::default(),
             remote: Arc::new(remote),
             handle: Mutex::default(),
+            reading: Mutex::default(),
             front: Mutex::default(),
             platform: Mutex::default(),
         });
@@ -201,7 +207,7 @@ impl Engine {
     }
 
     /// Um pedido novo, ou uma correção se já há algo em andamento.
-    pub fn ask(&self, text: String) -> Result<(), String> {
+    pub fn ask(&self, text: String, look: bool) -> Result<(), String> {
         let handle = lock(&self.shared.handle).clone();
         if lock(&self.shared.guest).is_some() && !self.shared.remote.is_busy() {
             // O outro programa está só pensando: a vez é da pessoa.
@@ -215,7 +221,7 @@ impl Engine {
             return Ok(());
         }
         self.orders
-            .send(Order::Ask(text))
+            .send(Order::Ask(text, look))
             .map_err(|_| "o motor parou".to_owned())
     }
 
@@ -225,6 +231,9 @@ impl Engine {
     }
 
     pub fn stop(&self) {
+        if let Some(reading) = lock(&self.shared.reading).take() {
+            let _ = reading.send(());
+        }
         // Sem execução não há o que parar.
         if let Some(handle) = &*lock(&self.shared.handle) {
             let _ = handle.cancel();
@@ -279,6 +288,26 @@ struct Live {
     provider: Arc<dyn ProviderAdapter>,
 }
 
+/// Quem cumpre os pedidos da pessoa: uma sessão que usa o computador ou alguém que lê um projeto.
+enum Own {
+    Live(Box<Live>),
+    Reader(Box<Reader>),
+}
+
+fn reader(config: &Config) -> Result<Own, String> {
+    let folder = config.modes.project.as_ref();
+    let folder = folder.ok_or("escolha a pasta do projeto, no modo Programação do caderno")?;
+    let chosen = &config.provider;
+    let model = chosen
+        .model
+        .clone()
+        .filter(|_| chosen.kind == Some(ProviderKind::ClaudeCode));
+    let reader = Reader::new(folder, model.map(String::from));
+    Ok(Own::Reader(Box::new(
+        reader.map_err(|error| error.to_string())?,
+    )))
+}
+
 /// Uma sessão que a pessoa acompanha na tela, seja quem for que decida os passos.
 fn session(
     shared: &Arc<Shared>,
@@ -293,7 +322,11 @@ fn session(
         SessionParts {
             platform: Arc::new(Shown::new(Arc::clone(platform), stage, glide)),
             provider,
-            gate: ExecutionGate::new(RuleSet::builtin().map_err(|e| e.to_string())?, verifier),
+            gate: ExecutionGate::within(
+                settings.manner.scope,
+                RuleSet::builtin().map_err(|e| e.to_string())?,
+                verifier,
+            ),
             consent: Arc::new(IslandConsent::new(authority, Arc::clone(shared))),
             status: Arc::new(Publisher(Arc::clone(shared))),
             compactor: Arc::new(ExtractiveCompactor),
@@ -305,7 +338,7 @@ fn session(
 /// Quem cumpre os pedidos da pessoa e quem cumpre os de outros programas. Uma conta com
 /// problema não impede as visitas, que não usam nenhuma.
 struct Crew {
-    own: Result<Live, String>,
+    own: Result<Own, String>,
     visits: Result<Session, String>,
 }
 
@@ -323,11 +356,20 @@ impl Crew {
         };
         *lock(&shared.platform) = Some(Arc::clone(&platform));
         let settings = SessionSettings::from(&config);
-        let own = provider(&config).and_then(|provider| {
-            let session = session(shared, &platform, Arc::clone(&provider), settings.clone())?;
-            session.warm_up();
-            Ok(Live { session, provider })
-        });
+        let own = if config.modes.current == Mode::Code {
+            reader(&config)
+        } else {
+            provider(&config).and_then(|provider| {
+                let session = session(shared, &platform, Arc::clone(&provider), settings.clone())?;
+                session.warm_up();
+                Ok(Own::Live(Box::new(Live { session, provider })))
+            })
+        };
+        // O modo é da pessoa; outros programas são atendidos sempre do mesmo jeito.
+        let settings = SessionSettings {
+            manner: Manner::default(),
+            ..settings
+        };
         let remote = Arc::clone(&shared.remote);
         let crew = Self {
             own,
@@ -339,7 +381,10 @@ impl Crew {
 
     /// Fora de uma visita, quem a pessoa dirige é a sessão dela.
     fn hand_over(&self, shared: &Shared) {
-        let handle = self.own.as_ref().ok().map(|live| live.session.handle());
+        let handle = match &self.own {
+            Ok(Own::Live(live)) => Some(live.session.handle()),
+            _ => None,
+        };
         *lock(&shared.handle) = handle;
     }
 }
@@ -374,18 +419,18 @@ async fn work(shared: Arc<Shared>, mut inbox: UnboundedReceiver<Order>, mut lobb
         match order {
             Order::Reload => {
                 *lock(&shared.handle) = None;
-                if let Ok(old) = crew.own {
+                if let Ok(Own::Live(old)) = crew.own {
                     drop(old.session);
                     old.provider.shutdown().await;
                 }
                 crew = Crew::assemble(&shared);
                 lobby.follow(&shared).await;
             }
-            Order::Ask(text) => {
+            Order::Ask(text, look) => {
                 begin(&shared, &text, None);
                 let ending = match &mut crew.own {
-                    Ok(live) => tokio::select! {
-                        ending = cumprir(&shared, live, &text) => ending,
+                    Ok(own) => tokio::select! {
+                        ending = cumprir(&shared, own, &text, look) => ending,
                         never = shared.remote.turn_away(guests::BUSY) => match never {},
                     },
                     Err(error) => Ending::new("failed", error),
@@ -456,10 +501,58 @@ async fn perform(shared: &Shared, session: &mut Session, text: &str) -> Outcome 
     report.outcome
 }
 
-async fn cumprir(shared: &Shared, live: &mut Live, text: &str) -> Ending {
+async fn cumprir(shared: &Shared, own: &mut Own, text: &str, look: bool) -> Ending {
     shared.give_back();
+    let live = match own {
+        Own::Live(live) => live,
+        Own::Reader(reader) => return study(shared, reader, text).await,
+    };
+    if look {
+        live.session.show_screen_once();
+    }
     tokio::time::sleep(Duration::from_millis(120)).await;
     Ending::from(&perform(shared, &mut live.session, text).await)
+}
+
+/// Uma pergunta sobre o projeto, com a tecla de parar valendo.
+async fn study(shared: &Shared, reader: &mut Reader, text: &str) -> Ending {
+    let (stop, stopped) = oneshot::channel();
+    *lock(&shared.reading) = Some(stop);
+    shared.running.store(true, Ordering::SeqCst);
+    crate::keys::arm_stop(&shared.app, true);
+    let told = |what: String| {
+        let what: String = what
+            .lines()
+            .next()
+            .unwrap_or_default()
+            .chars()
+            .take(48)
+            .collect();
+        shared.note(Note::Gesture {
+            label: what.clone(),
+        });
+        let _ = shared.app.emit(
+            "gesture",
+            Gesture {
+                label: what,
+                at: None,
+            },
+        );
+    };
+    let reply = tokio::select! {
+        reply = reader.ask(text, told) => Some(reply),
+        _ = stopped => None,
+    };
+    crate::keys::arm_stop(&shared.app, false);
+    shared.running.store(false, Ordering::SeqCst);
+    *lock(&shared.reading) = None;
+    match reply {
+        None => Ending::new("cancelled", ""),
+        Some(Ok(Reply::Answer(text))) => Ending::new("completed", &text),
+        // A ilha pergunta se vira um trabalho; nada começa sozinho.
+        Some(Ok(Reply::Work(goal))) => Ending::new("work", &goal),
+        Some(Err(error)) => Ending::new("failed", &error.to_string()),
+    }
 }
 
 /// Deixa outro programa usar o computador até ele ficar quieto ou a pessoa parar.

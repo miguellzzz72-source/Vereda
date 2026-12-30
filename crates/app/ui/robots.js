@@ -114,6 +114,7 @@ function drawRobot(c, look) {
     return;
   }
   stamp(c, STEEL, body.rows, body.x, top);
+  if (!look.body) tie(c, body.x + 17, top + 2);
   if (look.body === "laptop") fill(c, STEEL.W, body.x + 16 + look.key * 2, top + 10 + (look.key % 2), 2);
 }
 function drawSmallRobot(c, look) {
@@ -123,7 +124,9 @@ function drawSmallRobot(c, look) {
   terminal(c, 1 + 6, y + by + 9, look, false);
   for (const [a, b] of [[8, 18], [9, 19], [8, 20]]) fill(c, STEEL.w, 1 + a, y + by + b);
   fill(c, STEEL.w, 1 + 11, y + by + 20, 2);
-  if (look.sparks !== undefined) sparks(c, 24, 4, look.sparks);
+  tie(c, 1 + 8, y + by + 17); speech(c, 25, 1, STEEL.D);
+  if (mode === "code") { fill(c, STEEL.G, 1 + 3, y + by + 1, 14); fill(c, STEEL.K, 1 + 2, y + by, 16); }
+  if (look.sparks !== undefined && mode !== "talk") sparks(c, 24, 4, look.sparks);
 }
 const robot = {
   w: 33, h: 30, look: (pose, f, age) => (ROBOT[pose] || ROBOT.idle)(f, age), draw: drawSmallRobot,
@@ -152,8 +155,10 @@ function drawBlock(c, look) {
   const lift = (k) => look.walk && step === k ? 1 : 0;
   fill(c, CHALK.F, x + 4 + lift(0), y + 18 - lift(0), 3, 2); fill(c, CHALK.F, x + 11 + lift(2), y + 18 - lift(2), 3, 2);
   stamp(c, CHALK, BLOCK, x, body);
+  tie(c, x + 7, body + 12);
   for (const e of [x + 5 + ex, x + 11 + ex]) {
     const top = body + 7 + ey;
+    if (mode === "code") for (const [a, b, w, h] of [[-1, -1, 4, 1], [-1, 2, 4, 1], [-1, 0, 1, 2], [2, 0, 1, 2]]) fill(c, "#7fc4e8", e + a, top + b, w, h);
     if (look.happy) { fill(c, CHALK.E, e - 1, top + 1); fill(c, CHALK.E, e, top, 2); fill(c, CHALK.E, e + 2, top + 1); }
     else if (look.shut) fill(c, CHALK.E, e, top + 1, 2);
     else fill(c, CHALK.E, e, top - (look.wide ? 1 : 0), 2, look.wide ? 3 : 2);

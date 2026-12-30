@@ -13,6 +13,7 @@ mod gatekeeper;
 mod job;
 mod permit;
 mod process;
+mod reader;
 mod start;
 mod survey;
 mod team;
@@ -25,6 +26,7 @@ pub use job::{
     Check, Criterion, Decision, Found, Job, Progress, Proof, Shelf, Stage, Status, Ways,
 };
 pub use permit::{Autonomy, Verdict, weigh};
+pub use reader::{Reader, Reply};
 pub use start::open;
 pub use team::Team;
 pub use worker::{Answer, ClaudeWorker, Gate, Worker, WorkerError};

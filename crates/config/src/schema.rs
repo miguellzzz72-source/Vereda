@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use vereda_domain::{Effort, Exclusions, Hotkey, ModelId, ProviderKind, SecretId};
 
 use crate::latency::LatencyProfile;
-use crate::types::{ApiBaseUrl, Face, LanguageTag, Motion, Theme};
+use crate::types::{ApiBaseUrl, Face, LanguageTag, Mode, Motion, Theme};
 
 pub const SCHEMA_VERSION: u32 = 1;
 
@@ -24,6 +24,7 @@ pub struct Config {
     pub speech: Speech,
     pub updates: Updates,
     pub guests: Guests,
+    pub modes: Modes,
 }
 
 impl Default for Config {
@@ -40,6 +41,7 @@ impl Default for Config {
             speech: Speech::default(),
             updates: Updates::default(),
             guests: Guests::default(),
+            modes: Modes::default(),
         }
     }
 }
@@ -148,6 +150,46 @@ pub struct Updates {
 impl Default for Updates {
     fn default() -> Self {
         Self { automatic: true }
+    }
+}
+
+/// O modo em uso e o que cada um sabe.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Modes {
+    pub current: Mode,
+    pub sales: SalesSheet,
+    /// A pasta que o modo Programação lê.
+    pub project: Option<PathBuf>,
+}
+
+/// O que pode ser dito a um cliente, com as palavras da pessoa.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SalesSheet {
+    pub offer: String,
+    pub prices: String,
+    pub discount: String,
+    pub delivery: String,
+    pub tone: String,
+    pub never: String,
+}
+
+impl SalesSheet {
+    pub fn fields(&self) -> [(&'static str, &str); 6] {
+        [
+            ("o que é vendido", &self.offer),
+            ("preços", &self.prices),
+            ("desconto", &self.discount),
+            ("entrega", &self.delivery),
+            ("jeito de falar", &self.tone),
+            ("nunca prometer", &self.never),
+        ]
+    }
+
+    /// Sem produto nem preço não há o que responder.
+    pub fn is_ready(&self) -> bool {
+        !self.offer.trim().is_empty() && !self.prices.trim().is_empty()
     }
 }
 

@@ -82,6 +82,34 @@ impl TryFrom<String> for ApiBaseUrl {
     }
 }
 
+/// A especialidade em uso.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Mode {
+    #[default]
+    General,
+    /// Só conversa: não mexe em nada.
+    Talk,
+    /// Responde clientes com o que está na ficha.
+    Sales,
+    /// Lê um projeto e propõe trabalhos.
+    Code,
+}
+
+impl Mode {
+    pub const ALL: [Self; 4] = [Self::General, Self::Talk, Self::Sales, Self::Code];
+
+    /// O mesmo nome que vai na configuração e que a interface usa.
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::General => "general",
+            Self::Talk => "talk",
+            Self::Sales => "sales",
+            Self::Code => "code",
+        }
+    }
+}
+
 /// Com que nome, mascote e cores o app aparece.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

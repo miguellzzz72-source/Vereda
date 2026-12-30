@@ -52,9 +52,20 @@ const ANTEATER = {
   trouble: (f) => ({ shut: true, hy: 3, sway: -1, ear: f % 50 < 3 }),
 };
 
+// O acessório do modo: óculos para programar, gravata para vender, balão para conversar.
+const WORN = { frame: "#17120e", lens: "#9fd8ef", tie: "#c0392b", knot: "#e8604c", bubble: "#fbf0e0" };
+const speech = (c, x, y, ink) => { if (mode !== "talk") return; fill(c, WORN.bubble, x, y, 7, 5); fill(c, WORN.bubble, x + 1, y + 5, 2); for (const i of [1, 3, 5]) fill(c, ink, x + i, y + 2); };
+const tie = (c, x, y) => { if (mode !== "sales") return; fill(c, WORN.tie, x, y, 4, 2); fill(c, WORN.knot, x + 1, y, 2); fill(c, WORN.tie, x + 1, y + 2, 2, 4); };
+function glasses(c, x, y) {
+  if (mode !== "code") return;
+  fill(c, WORN.lens, x, y, 2, 2);
+  for (const [a, b, w, h] of [[-1, -1, 4, 1], [-1, 2, 4, 1], [-1, 0, 1, 2], [2, 0, 1, 2], [-5, -1, 4, 1]]) fill(c, WORN.frame, x + a, y + b, w, h);
+}
 function eye(c, x, y, { shut, happy }) {
+  glasses(c, x, y);
   if (happy) { fill(c, FUR.K, x - 1, y + 1); fill(c, FUR.K, x, y, 2); fill(c, FUR.K, x + 2, y + 1); }
   else if (shut) fill(c, FUR.S, x, y + 1, 2);
+  else if (mode === "code") fill(c, FUR.K, x + 1, y);
   else fill(c, FUR.K, x, y, 2, 2);
 }
 // A ponta da cauda balança; a base fica presa ao corpo.
@@ -70,6 +81,7 @@ function muzzle(c, x, y, look) {
   stamp(c, FUR, NOSE_DOWN, left, top);
   if (ear) fill(c, FUR.T, left + 2, top + 1);
   eye(c, left + 7, top + 4, look);
+  tie(c, left + 2, top + 11);
 }
 // Pernas de trás e da frente em passos opostos; as do outro lado, mais escuras.
 function legs(c, y, step) {
@@ -86,6 +98,7 @@ function drawAnteater(c, look) {
     const y = 4 - jump;
     stamp(c, FUR, ARMS, 5, y + 7 + wave);
     stamp(c, FUR, STANDING, 5, y);
+    tie(c, 5 + 10, y + 8);
     return eye(c, 5 + 12, y + 3, look);
   }
   if (look.walk) {
@@ -96,9 +109,11 @@ function drawAnteater(c, look) {
   }
   brush(c, TAIL, 1, 6, sway);
   stamp(c, FUR, SITTING, 8, 13);
+  speech(c, 29, 0, FUR.V);
   if (!look.up) return muzzle(c, 14, 7, look);
   stamp(c, FUR, NOSE_UP, 14, 5 + (look.hy || 0));
   eye(c, 14 + 8, 5 + 4 + (look.hy || 0), look);
+  tie(c, 14 + 5, 5 + 11);
 }
 // Por cima da ilha, as formigas vão na frente e ele vai atrás.
 function drawOnTrail(c, look) {

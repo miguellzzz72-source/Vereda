@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use clap::Args;
-use vereda_config::{Config, ConfigStore, ProviderSettings};
+use vereda_config::{Config, ConfigStore, Mode, ProviderSettings};
 use vereda_domain::{Effort, ModelId, ProviderKind};
 use vereda_orchestrator::gate::ExecutionGate;
 use vereda_orchestrator::{ExtractiveCompactor, Outcome, Session, SessionParts, SessionSettings};
@@ -57,7 +57,10 @@ fn config_path() -> Result<PathBuf, String> {
 
 pub fn saved_config() -> Result<Config, String> {
     let loaded = ConfigStore::new(config_path()?).load();
-    Ok(loaded.map_err(|e| e.to_string())?.config)
+    let mut config = loaded.map_err(|e| e.to_string())?.config;
+    // Os modos são do app; no terminal vale sempre o Geral.
+    config.modes.current = Mode::General;
+    Ok(config)
 }
 
 fn load_config(args: &RunArgs) -> Result<Config, String> {

@@ -294,6 +294,21 @@ pub async fn job_new(
     Ok(id)
 }
 
+/// Leva como trabalho o que a pessoa pediu no modo Programação, com os limites de sempre.
+#[tauri::command]
+pub async fn job_from_mode(app: AppHandle, goal: String) -> Result<String, String> {
+    let project = lock(&app.state::<Engine>().shared.config)
+        .modes
+        .project
+        .clone();
+    let project = project.ok_or("escolha a pasta do projeto, no modo Programação do caderno")?;
+    let ways = Ways {
+        max_usage: Some(80),
+        ..Ways::default()
+    };
+    job_new(app, goal, project, false, ways).await
+}
+
 /// Aceita o plano, ou continua do último ponto bom. Com texto, acrescenta um recado antes.
 #[tauri::command]
 pub async fn job_go(app: AppHandle, id: String, wish: Option<String>) -> Result<(), String> {

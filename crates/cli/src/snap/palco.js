@@ -13,6 +13,7 @@
     privacy: { send_screenshots: false, send_ui_tree: true, block_password_managers: true, excluded_apps: [] }, limits: {},
     interface: { theme, face: question.get("tema") || "vereda", motion: question.get("movimento") || "system", hide_hud: false, close_to_tray: true }, latency: "balanced",
     speech: { enabled: true, microphone: null, model_dir: null }, updates: { automatic: true }, guests: { attend: true },
+    modes: { current: question.get("modo") || "general", project: null, sales: { offer: "Vasos de barro feitos à mão, em 3 tamanhos", prices: "Pequeno R$ 60, médio R$ 90, grande R$ 140", discount: "10% a partir de 3 peças. Mais que isso, só comigo", delivery: "Grátis em Curitiba. Resto do Brasil, calcular antes de prometer", tone: "Próximo e direto, sem insistir", never: "Prazo menor que 3 dias" } },
   };
   let clock = 0;
   const trace = (event, wait = 0) => ({ kind: "trace", record: { at_ms: (clock += wait), event } });
@@ -47,7 +48,7 @@
     providers: () => [["claude_code", null, claude], ["codex", null, codex], ["open_code", null, {}], ["kiro", null, {}], ["grok", "Falta entrar na conta: rode `grok login` no terminal."]].map(([kind, problem, offer]) => ({ kind, problem, offer: { plan: null, default_model: null, models: [], usage: [], ...offer } })),
     links: () => ({ recipe: "{}", problem: null, programs: [["claude_code", "Claude Code", "on"], ["claude_desktop", "Claude, o app de conversa", "off"], ["codex", "Codex", "off"], ["open_code", "OpenCode", "elsewhere"], ["grok", "Grok", "not_installed"]].map(([program, name, state]) => ({ program, name, state, problem: null })) }),
     voice_state: () => ({ installed: true, installing: false, download: 488353808, microphones: ["Microfone USB"] }),
-    save_config: ({ config: next }) => { Object.assign(config, next); fire("look", next.interface); },
+    save_config: ({ config: next }) => { Object.assign(config, next); fire("look", next.interface); fire("mode", next.modes.current); },
     update_state: () => ({ current: "0.1.0", status: { kind: "current" } }),
   };
   window.__TAURI__ = {
@@ -67,6 +68,7 @@
     quem: () => document.querySelector("[data-recipe]").closest(".set").scrollIntoView({ block: "end" }),
     pensando: () => working(),
     dizendo: () => { working(); fire("trace", { event: { type: "said", text: "Vamos por partes." } }); },
+    venda: () => { working(); fire("trace", { event: { type: "said", text: "Da sua ficha: 10% a partir de 3 peças, entrega grátis em Curitiba." } }); fire("question", { guest: null, action: "clicar em \"Enviar\"", app: "WhatsApp", window: "Ana", details: "{}", reasons: [] }); },
     plano: () => { now = null; job.status = { kind: "ready" }; job.stages.forEach((s) => { s.progress = "todo"; s.attempts = 0; }); fire("jobs"); },
     feito: () => { now = null; job.status = { kind: "proven" }; job.stages.forEach((s) => { s.progress = "done"; }); job.criteria.forEach((c) => { c.found = "proven"; if (c.proof === "review") c.seen = "As três mensagens novas estão em src/auth/erros.ts."; }); fire("jobs"); },
     menu: () => document.querySelector("[data-menu]").click(),

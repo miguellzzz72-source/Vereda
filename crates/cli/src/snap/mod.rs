@@ -37,6 +37,7 @@ const FILES: &[(&str, &[u8])] = interface![
     "island.js",
     "jobs.js",
     "mascot.js",
+    "modes.js",
     "perch.js",
     "robots.js",
     "sprite.js",
@@ -112,6 +113,13 @@ const SHOTS: &[Shot] = &[
         "caderno-codex",
         "companion.html",
         "tema=codex&luz=dark",
+        COMPANION,
+    ),
+    shot("notch-venda", "island.html", "modo=sales&cena=venda", CARD),
+    shot(
+        "modo-venda",
+        "companion.html",
+        "janela=sheet&modo=sales&luz=light",
         COMPANION,
     ),
     shot(

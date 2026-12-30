@@ -273,7 +273,7 @@ impl Ear {
             return Ok(None);
         }
         self.show(Shown::Said { text: text.clone() });
-        let asked = engine.ask(text);
+        let asked = engine.ask(text, false);
         drop(held);
         Ok(asked.err().map(|text| Shown::Trouble { text }))
     }

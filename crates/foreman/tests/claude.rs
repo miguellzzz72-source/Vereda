@@ -150,3 +150,52 @@ async fn cada_passo_com_efeito_passa_pelo_porteiro() {
     assert!(last.body["messages"].to_string().contains("faça"));
     worker.forget().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "precisa do Claude Code instalado"]
+async fn quem_responde_perguntas_nem_recebe_como_escrever() {
+    let dir = tempfile::tempdir().unwrap();
+    let (home, project) = (dir.path().join("casa"), dir.path().join("projeto"));
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(project.join("a.txt"), "ola").unwrap();
+    std::fs::write(project.join(".env"), "SENHA=1").unwrap();
+    let path = |name: &str| project.join(name).to_string_lossy().into_owned();
+    let steps = [
+        ("Read", json!({"file_path": path("a.txt")})),
+        (
+            "Write",
+            json!({"file_path": path("a.txt"), "content": "mudou"}),
+        ),
+    ];
+    let server = Server::start(move |request| model(request, &steps)).await;
+    let known = vereda_providers::discover().into_iter();
+    let claude = known.filter(|one| one.kind == ProviderKind::ClaudeCode);
+    let program = claude.filter_map(|one| one.executable).next().unwrap();
+    let home = home.to_string_lossy().into_owned();
+    let env = [
+        ("USERPROFILE", home.as_str()),
+        ("HOME", home.as_str()),
+        ("CLAUDE_CONFIG_DIR", home.as_str()),
+        ("ANTHROPIC_BASE_URL", server.url.as_str()),
+        ("ANTHROPIC_API_KEY", "chave-de-mentira"),
+    ];
+    let env = env
+        .map(|(name, value)| (name.to_owned(), value.to_owned()))
+        .to_vec();
+    let worker = ClaudeWorker::new(program, None, &project).with_env(env);
+    let mut reader = vereda_foreman::Reader::with(worker, &project);
+    let reply = reader.ask("o que há aqui?", |_| {}).await;
+    assert_eq!(reply, Ok(vereda_foreman::Reply::Answer("acabei".into())));
+    assert_eq!(
+        std::fs::read_to_string(project.join("a.txt")).unwrap(),
+        "ola"
+    );
+    let offered = server.posts().iter().any(|post| {
+        let tools = post.body["tools"].as_array().cloned().unwrap_or_default();
+        tools
+            .iter()
+            .any(|tool| tool["name"] == "Write" || tool["name"] == "Bash")
+    });
+    assert!(!offered, "ferramentas de mudar foram oferecidas");
+}

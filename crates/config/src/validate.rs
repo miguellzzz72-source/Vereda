@@ -10,6 +10,7 @@ use crate::schema::Config;
 const MAX_LANGUAGES: usize = 8;
 const MAX_STEPS: u16 = 1_000;
 const MAX_STALL_TURNS: u8 = 10;
+const MAX_SHEET_FIELD: usize = 4_000;
 
 impl Config {
     /// Junta todos os problemas, para o usuário corrigir de uma vez.
@@ -81,6 +82,21 @@ impl Config {
                 .all(|app| !app.trim().is_empty()),
             "privacy.excluded_apps",
             "nomes de app não podem ser vazios",
+        );
+
+        require(
+            self.modes
+                .sales
+                .fields()
+                .iter()
+                .all(|(_, text)| text.len() <= MAX_SHEET_FIELD),
+            "modes.sales",
+            "cada parte da ficha tem até 4 mil caracteres",
+        );
+        require(
+            self.modes.project.as_ref().is_none_or(|p| p.is_absolute()),
+            "modes.project",
+            "use um caminho absoluto",
         );
 
         if found.is_empty() {

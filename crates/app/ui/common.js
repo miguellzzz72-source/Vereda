@@ -4,6 +4,14 @@ const FACES = {
   vereda: { name: "Vereda" }, claude: { name: "Claude", kind: "claude_code" },
   codex: { name: "Codex", kind: "codex" }, open_code: { name: "OpenCode", kind: "open_code" },
 };
+// Os modos: o que ele faz e até onde vai. Quem cumpre o limite é o motor.
+const MODES = {
+  general: { name: "Geral", about: "Faz qualquer pedido no computador", ask: "O que você quer que eu faça?" },
+  talk: { name: "Conversa", about: "Só fala e explica, não mexe em nada", ask: "Sobre o que vamos conversar?" },
+  sales: { name: "Venda", about: "Responde clientes com o que está na sua ficha", ask: "Responder o quê a este cliente?" },
+  code: { name: "Programação", about: "Lê o seu projeto e propõe trabalhos", ask: "O que quer saber do projeto?" },
+};
+let mode = "general";
 const $ = (id) => document.getElementById(id);
 const { invoke } = window.__TAURI__.core;
 const on = (name, run) => window.__TAURI__.event.listen(name, (e) => run(e.payload));
@@ -21,6 +29,9 @@ function dress({ face: next, motion }) {
   dispatchEvent(new Event("dressed"));
 }
 const asked = new URLSearchParams(location.search);
+function changeMode(next) { mode = MODES[next] ? next : "general"; dispatchEvent(new Event("dressed")); }
+changeMode(asked.get("modo"));
+on("mode", changeMode);
 dress({ face: asked.get("tema"), motion: asked.get("movimento") });
 on("look", dress);
 
@@ -33,7 +44,7 @@ const TOOLS = {
   chess: "Jogou xadrez", wait: "Esperou", inspect: "Leu a janela", finish: "Concluiu",
 };
 const ENDINGS = {
-  cancelled: "Parei.", left: "A visita acabou.", stalled: "Não consegui avançar.", step_limit: "Cheguei ao limite de passos.", failed: "Algo deu errado.",
+  cancelled: "Parei.", left: "A visita acabou.", work: "Isto pede um trabalho.", stalled: "Não consegui avançar.", step_limit: "Cheguei ao limite de passos.", failed: "Algo deu errado.",
   timeout: "O modelo não respondeu a tempo.", disconnected: "Perdi a conexão.", auth: "Seu login expirou.", quota: "Sua cota acabou por agora.",
   unknown: "O modelo não respondeu.",
 };

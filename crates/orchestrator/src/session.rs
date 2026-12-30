@@ -16,6 +16,7 @@ use crate::consent::ConsentPrompt;
 use crate::conversation::Conversation;
 use crate::dispatch::{Bench, ReleaseGuard, Sharing};
 use crate::gate::{ExecutionGate, RunError};
+use crate::manner::Manner;
 use crate::observe::View;
 use crate::outcome::{Failure, Outcome, RunReport, TaskReport};
 use crate::progress::Progress;
@@ -55,6 +56,8 @@ pub struct SessionSettings {
     pub timings: Timings,
     pub reply_limits: vereda_stream::Limits,
     pub compact_after_bytes: usize,
+    /// O mesmo escopo precisa estar no gate da sessão.
+    pub manner: Manner,
 }
 
 impl From<&Config> for SessionSettings {
@@ -65,6 +68,7 @@ impl From<&Config> for SessionSettings {
             timings: config.latency.timings(),
             reply_limits: vereda_stream::Limits::default(),
             compact_after_bytes: COMPACT_AFTER,
+            manner: Manner::of(&config.modes),
         }
     }
 }
@@ -89,6 +93,8 @@ pub struct Session {
     pub(crate) provider_ready: bool,
     /// A tarefa atual acabou de ser retomada.
     pub(crate) recovering: bool,
+    /// A pessoa mandou olhar a tela neste pedido.
+    pub(crate) peek: bool,
     state: RunState,
     /// A última execução terminou numa pergunta.
     awaiting_answer: bool,
@@ -156,7 +162,7 @@ impl Session {
             provider: parts.provider,
             consent: parts.consent,
             bus: Arc::new(EventBus::new(parts.status)),
-            system: prompt::system(&settings.privacy).into(),
+            system: prompt::system(&settings.privacy, &settings.manner).into(),
             conversation: Conversation::new(parts.compactor, settings.compact_after_bytes),
             settings,
             agenda: Agenda::default(),
@@ -166,6 +172,7 @@ impl Session {
             pictures: Vec::new(),
             provider_ready: false,
             recovering: false,
+            peek: false,
             state: RunState::default(),
             awaiting_answer: false,
         }
@@ -187,6 +194,11 @@ impl Session {
 
     pub fn state(&self) -> RunState {
         self.state
+    }
+
+    /// O próximo pedido leva a tela, mesmo num modo que não a vê.
+    pub fn show_screen_once(&mut self) {
+        self.peek = true;
     }
 
     /// Cumpre um pedido, ou responde à pergunta que encerrou a execução anterior.
@@ -234,6 +246,7 @@ impl Session {
         while !self.awaiting_answer && !self.agenda.is_empty() {
             self.finish_task(&outcome, &mut tasks);
         }
+        self.peek = false;
         self.enter(RunPhase::Done);
         self.bus.emit(RunEvent::RunFinished {
             outcome: (&outcome).into(),

@@ -83,6 +83,8 @@ pub enum Rejection {
     Echo { original: ActionKey },
     #[error("a revisão atual do plano já tem passos demais")]
     TooManySteps,
+    #[error("esta ferramenta não existe neste modo")]
+    OutOfScope,
     #[error("a ferramenta não aceita esse tipo de alvo")]
     WrongTargetKind,
     #[error("os argumentos não têm o formato que a política entende")]

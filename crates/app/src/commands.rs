@@ -4,7 +4,7 @@ use std::sync::atomic::Ordering;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
-use vereda_config::Config;
+use vereda_config::{Config, Mode};
 use vereda_providers::{Account, ProviderRegistry, ProviderSpec, SUBSCRIPTIONS, survey};
 
 use crate::engine::{Engine, Entry, lock, secrets};
@@ -15,12 +15,12 @@ const MAX_REQUEST: usize = 8_000;
 const MAX_PARTS: usize = 256;
 
 #[tauri::command]
-pub fn ask(engine: State<'_, Engine>, text: String) -> Result<(), String> {
+pub fn ask(engine: State<'_, Engine>, text: String, look: Option<bool>) -> Result<(), String> {
     let text = text.trim();
     if text.is_empty() || text.len() > MAX_REQUEST {
         return Err("escreva um pedido de até 8 mil caracteres".into());
     }
-    engine.ask(text.to_owned())
+    engine.ask(text.to_owned(), look.unwrap_or(false))
 }
 
 #[tauri::command]
@@ -97,6 +97,14 @@ pub fn save_config(
     apply(&app, &engine, config)
 }
 
+/// Troca só o modo, para a ilha não precisar conhecer o resto da configuração.
+#[tauri::command]
+pub fn set_mode(app: AppHandle, engine: State<'_, Engine>, mode: Mode) -> Result<(), String> {
+    let mut config = lock(&engine.shared.config).clone();
+    config.modes.current = mode;
+    apply(&app, &engine, config)
+}
+
 /// Confere, grava e faz valer uma configuração.
 pub fn apply(app: &AppHandle, engine: &Engine, config: Config) -> Result<(), String> {
     let shared = &engine.shared;
@@ -124,11 +132,15 @@ pub fn apply(app: &AppHandle, engine: &Engine, config: Config) -> Result<(), Str
     if before.interface != config.interface {
         let _ = app.emit("look", &config.interface);
     }
+    if before.modes.current != config.modes.current {
+        let _ = app.emit("mode", config.modes.current);
+    }
     let same_engine = before.provider == config.provider
         && before.privacy == config.privacy
         && before.latency == config.latency
         && before.limits == config.limits
-        && before.guests == config.guests;
+        && before.guests == config.guests
+        && before.modes == config.modes;
     if !same_engine {
         engine.reload();
     }

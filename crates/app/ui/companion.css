@@ -144,6 +144,12 @@ kbd { display: inline-block; padding: 2px 8px; border-radius: 6px; background: v
 .diff { margin-top: 20px; max-width: none !important; } .diff details { margin-bottom: 8px; border-radius: 10px; background: var(--surface); box-shadow: 0 0 0 1px var(--ring); overflow: hidden; } .diff summary { display: flex; gap: 12px; padding: 9px 14px; cursor: pointer; font: 400 13px/1.6 var(--mono); list-style: none; } .diff summary span { flex: 1; overflow-wrap: anywhere; } .diff summary em { font-style: normal; color: var(--ink-3); }
 .diff pre { max-height: 420px; overflow: auto; margin: 0; padding: 8px 0; border-top: 1px solid var(--ring); font: 400 12.500px/1.55 var(--mono); } .diff pre span { display: block; width: max-content; min-width: 100%; padding: 0 14px; } .diff .plus { background: color-mix(in oklab, var(--good) 16%, transparent); } .diff .minus { background: color-mix(in oklab, var(--warn) 18%, transparent); } .diff .at { color: var(--ink-4); }
 
+/* Modos */
+.modes { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin: 0 0 12px; } .side .modes button { padding: 5px 9px; font-size: 13.500px; } .side .modes [aria-pressed="true"] { background: var(--surface); box-shadow: 0 0 0 1px var(--ring); color: var(--ink); font-weight: 500; }
+.who-am { display: grid; place-items: center; height: 190px; border-radius: 14px; background: var(--island); }
+#sheet { display: grid; gap: 14px; } #sheet label { display: grid; gap: 5px; } #sheet b { font-weight: 500; } #sheet textarea { width: 100%; padding: 10px 14px; border: 0; border-radius: 10px; resize: vertical; background: var(--surface); box-shadow: 0 0 0 1px var(--ring); color: var(--ink); font: 400 15px/1.5 var(--sans); } #sheet textarea::placeholder { color: var(--ink-4); opacity: 1; } #sheet textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
+.write .see { flex: none; height: 32px; padding: 0 13px; border-radius: 16px; background: var(--island-2); color: var(--cream); font-size: 13.500px; font-weight: 500; }
+
 /* Boas-vindas */
 .comp.solo { grid-template-columns: 1fr; }
 .hello { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); overflow: auto; }

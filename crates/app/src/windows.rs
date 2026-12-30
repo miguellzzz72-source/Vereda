@@ -23,9 +23,10 @@ const GUARD_EVERY: Duration = Duration::from_millis(100);
 /// A aparência vai no endereço: a janela já nasce com as cores certas.
 fn look(app: &AppHandle) -> String {
     let engine = app.state::<Engine>();
-    let interface = &lock(&engine.shared.config).interface;
-    let (face, motion) = (interface.face.id(), interface.motion.id());
-    format!("tema={face}&movimento={motion}")
+    let config = lock(&engine.shared.config);
+    let (face, motion) = (config.interface.face.id(), config.interface.motion.id());
+    let mode = config.modes.current.id();
+    format!("tema={face}&movimento={motion}&modo={mode}")
 }
 
 fn layer<'a>(

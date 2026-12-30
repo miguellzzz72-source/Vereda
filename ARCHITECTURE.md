@@ -108,6 +108,14 @@ No app, a visita é uma sessão comum cujo provedor é `mcp::Remote`: passa pelo
 mesmo cursor e as mesmas perguntas. Só uma sessão roda por vez. O nome que o programa diz ter
 aparece na tela, mas não decide nada.
 
+## Modos
+
+`Manner::of` traduz o modo em três coisas: um texto a mais nas instruções, um `Scope` de ferramentas
+e se a tela vai ao modelo. O `Scope` entra no gate, que recusa o que está fora dele e obriga a
+perguntar nas ferramentas que ele marca; só aperta, nunca afrouxa a política. Outros programas são
+sempre atendidos sem modo. Programação não usa sessão: `foreman::Reader` abre o Claude Code só com
+ferramentas de leitura, na pasta escolhida.
+
 ## Trabalhos longos
 
 `foreman` é o único lugar em que uma CLI trabalha com ferramentas. O Claude Code roda preso a um

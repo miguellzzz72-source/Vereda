@@ -7,7 +7,7 @@ const card = (html, pose) => ({ kind: "card", pose, html: `<header><b>${NAME}</b
 const text = (value, cls = "") => `<p class="serif line ${cls}">${esc(value)}</p>`;
 const say = (value, caret) => `<p class="say ${value.length > 130 ? "long scroll" : ""}"><span data-say>${esc(value)}</span>${caret ? '<i class="caret"></i>' : ""}</p>`;
 
-let running = false, done = 0, last = "", label = "", saidUntil = 0, later = 0, asking = false, version = 0, draft = "", missed = null, offer = null, visitor = null;
+let running = false, done = 0, last = "", label = "", saidUntil = 0, later = 0, asking = false, version = 0, draft = "", missed = null, offer = null, proposal = "", lastSaid = "", visitor = null;
 
 const ABOVE = new Set(["thinking", "acting", "done"]);
 function setState(id, view, width) {
@@ -71,11 +71,15 @@ function suggest() {
 const rest = (ms) => { const v = version; later = setTimeout(() => v === version && (island.matches(":hover") ? rest(1200) : idle()), ms); };
 const blocks = () => `<span class="blocks">${"<i></i>".repeat(Math.min(done, 6))}<i class="now"></i></span>`;
 
+// O modo fica à vista ao lado do campo. Tab, com o campo vazio, passa para o próximo.
+const modeChip = () => `<button class="chip" type="button" data-do="mode" title="Trocar de modo (Tab)" aria-label="Modo ${MODES[mode].name}. Trocar">${MODES[mode].name}</button>`;
+const modeWidth = () => 34 + MODES[mode].name.length * 7;
+function nextMode() { const all = Object.keys(MODES), next = all[(all.indexOf(mode) + 1) % all.length]; draft = faces.lastElementChild.querySelector("input")?.value || ""; changeMode(next); write(); invoke("set_mode", { mode: next }).catch(fail); }
 // Escrever: um pedido novo, ou uma mudança no que está em andamento.
 function write() {
   if (hearing()) invoke("stop_listening").catch(fail);
-  const hint = running ? "Mudou de ideia? Escreva aqui" : "O que você quer que eu faça?";
-  const el = setState("typing", pill(`<form data-form><input maxlength="8000" autocomplete="off" spellcheck="false" aria-label="${hint}" placeholder="${hint}"><button class="book" type="button" data-do="book" aria-label="Abrir o caderno" title="Abrir o caderno"><span aria-hidden="true"></span></button>${goKey}</form>`, "listening"), 366);
+  const hint = running ? "Mudou de ideia? Escreva aqui" : MODES[mode].ask;
+  const el = setState("typing", pill(`<form data-form>${running ? "" : modeChip()}<input maxlength="8000" autocomplete="off" spellcheck="false" aria-label="${hint}" placeholder="${hint}"><button class="book" type="button" data-do="book" aria-label="Abrir o caderno" title="Abrir o caderno"><span aria-hidden="true"></span></button>${goKey}</form>`, "listening"), 366 + (running ? 0 : modeWidth()));
   const field = el.querySelector("input");
   field.value = draft; field.oninput = () => { draft = field.value; };
   field.focus();
@@ -165,7 +169,7 @@ on("began", ({ request, guest }) => {
 });
 on("gesture", (g) => { label = g.label; calmly(acting); });
 on("trace", ({ event: e }) => {
-  if (e.type === "said") speak(e.text);
+  if (e.type === "said") { lastSaid = e.text; speak(e.text); }
   else if (e.type === "phase_changed" && e.phase === "planning") calmly(thinking);
   else if (e.type === "action_finished" && e.delivery === "delivered") done++;
   else if (e.type === "model_slow" && !busyElsewhere()) setState("slow", card(`${say("O modelo está demorando.")}<p class="note">Já são ${Math.round(e.waited_ms / 1000)} segundos. Pode esperar ou parar.</p><div class="acts"><button class="no" type="button" data-do="stop">Parar</button></div>`, "thinking"));
@@ -173,6 +177,8 @@ on("trace", ({ event: e }) => {
 on("question", (q) => {
   if (hearing()) invoke("stop_listening").catch(fail);
   asking = true;
+  // Na venda, a resposta está na caixa, à vista; aqui aparece de onde ela saiu.
+  if (mode === "sales" && !q.guest) return void setState("waiting", card(`${say("A resposta está na caixa. Envio?")}${lastSaid ? `<p class="note">${esc(lastSaid)}</p>` : ""}<div class="paper scroll">${esc([q.window, q.app].filter(Boolean).join(", em "))}<small>${esc(q.action)}</small></div><div class="acts"><button class="yes" type="button" data-do="allow">Enviar</button><button class="no" type="button" data-do="rewrite">De outro jeito</button><button class="no" type="button" data-do="deny">Deixar na caixa</button></div>`, "waiting"));
   const where = [q.window, q.app].filter(Boolean).map(esc).join(", em ");
   setState("waiting", card(`${say(q.guest ? `${q.guest} quer ${q.action}. Pode?` : `Posso ${q.action}?`)}<div class="paper scroll">${where ? `Em ${where}` : "No seu computador"}<small>${esc(q.details)}</small></div>${q.reasons.length ? `<p class="note">${esc(q.reasons.map((r) => r[0].toUpperCase() + r.slice(1)).join(". "))}.</p>` : ""}<div class="acts"><button class="yes" type="button" data-do="allow">Pode fazer</button><button class="no" type="button" data-do="deny">Não faça</button></div>`, "waiting"));
 });
@@ -197,6 +203,10 @@ function ended(end) {
     setState("asked", card(`${say(end.text)}<form data-form><input maxlength="8000" autocomplete="off" aria-label="Sua resposta" placeholder="Sua resposta">${goKey}</form>`, "waiting"));
     return;
   }
+  if (end.kind === "work") {
+    proposal = end.text;
+    return void setState("asked", card(`${say("Isto pede um trabalho. Levo?")}<p class="note">${esc(end.text)}</p><p class="note">Faço numa cópia do projeto e mostro o plano antes de começar.</p><div class="acts"><button class="yes" type="button" data-do="work">Levar como trabalho</button><button class="no" type="button" data-do="close">Agora não</button></div>`, "waiting"));
+  }
   if (end.kind === "cancelled") { setState("cancelled", pill(text("Parei."), "idle")); return rest(1600); }
   const again = '<button class="yes" type="button" data-do="again">Tentar de novo</button>', choose = '<button class="no" type="button" data-do="settings">Abrir os ajustes</button>';
   const note = { auth: "Entre de novo na conta do provedor e tente outra vez.", quota: "Espere ela voltar ou escolha outro provedor.", stalled: "Tente explicar de outro jeito." }[end.kind] || end.text;
@@ -216,9 +226,12 @@ island.addEventListener("click", (e) => {
   const what = e.target.closest("[data-do]")?.dataset.do;
   const job = e.target.closest("[data-job]")?.dataset.job;
   if (job) { invoke("open_companion", { view: `job:${job}` }).catch(fail); return idle(); }
+  if (what === "mode") return nextMode();
   if (what === "stop") invoke("stop").catch(fail);
   else if (what === "allow" || what === "deny") { asking = false; invoke("answer", { yes: what === "allow" }).catch(fail); running ? thinking() : idle(); }
   else if (what === "close") { if (asking) invoke("answer", { yes: false }).catch(fail); asking = false; leave(); }
+  else if (what === "work") invoke("job_from_mode", { goal: proposal }).then((id) => { invoke("open_companion", { view: `job:${id}` }).catch(fail); idle(); }).catch((error) => setState("trouble", card(`${say("Não consegui começar.")}<p class="note">${esc(error)}</p>`, "trouble")));
+  else if (what === "rewrite") { asking = false; invoke("answer", { yes: false }).catch(fail); write(); }
   else if (what === "again") invoke("ask", { text: last }).catch(fail);
   else if (what === "type") write();
   else if (what === "update") invoke("install_update").catch((error) => setState("trouble", card(`${say("Não consegui atualizar.")}<p class="note">${esc(error)}</p>`, "trouble")));
@@ -239,6 +252,7 @@ addEventListener("blur", () => {
   const field = faces.lastElementChild?.querySelector("input");
   if (island.dataset.state === "typing" && !field?.value) running ? thinking() : idle();
 });
+addEventListener("keydown", (e) => { if (e.key === "Tab" && !e.shiftKey && !running && island.dataset.state === "typing" && e.target.matches?.("input") && !e.target.value) { e.preventDefault(); nextMode(); } });
 addEventListener("contextmenu", (e) => { e.preventDefault(); invoke("open_companion", { view: "diary" }).catch(fail); });
 
 // Outro tema: o nome e o mascote mudam assim que a ilha puder se redesenhar.

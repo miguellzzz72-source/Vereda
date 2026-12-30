@@ -9,7 +9,7 @@ use vereda_domain::{
 };
 use vereda_orchestrator::gate::{
     ActionRequest, ExecutionGate, Fence, Hold, ObservationError, Permit, ProviderReadiness,
-    Refusal, Rejection, StepOrigin,
+    Refusal, Rejection, Scope, StepOrigin,
 };
 use vereda_policy::{
     ActionArgs, Authorization, ConsentAuthority, ConsentRequest, LiveDesktop, RuleSet, TargetSpec,
@@ -81,8 +81,12 @@ pub fn live_at(generation: u64) -> LiveDesktop {
 }
 
 pub fn new_gate() -> (ExecutionGate, ConsentAuthority) {
+    gate_within(Scope::default())
+}
+
+pub fn gate_within(scope: Scope) -> (ExecutionGate, ConsentAuthority) {
     let (authority, verifier) = consent_channel();
-    let gate = ExecutionGate::new(RuleSet::builtin().unwrap(), verifier);
+    let gate = ExecutionGate::within(scope, RuleSet::builtin().unwrap(), verifier);
     (gate, authority)
 }
 
@@ -100,7 +104,12 @@ pub struct Desk {
 impl Desk {
     /// Execução iniciada, provedor pronto e tela observada na geração 1.
     pub fn new() -> Self {
-        let (gate, authority) = new_gate();
+        Self::within(Scope::default())
+    }
+
+    /// O mesmo, com o alcance de um modo.
+    pub fn within(scope: Scope) -> Self {
+        let (gate, authority) = gate_within(scope);
         let (run, revision) = (RunId(1), PlanRevision(0));
         let fence = gate.begin_run(run, revision).unwrap();
         gate.set_provider(ProviderReadiness::Ready);

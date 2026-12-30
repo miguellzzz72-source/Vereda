@@ -26,6 +26,9 @@ pub(super) fn is_current(
     if request.fence.intent != fence.intent {
         return Err(Rejection::StaleIntent);
     }
+    if !shared.scope.has(request.tool) {
+        return Err(Rejection::OutOfScope);
+    }
     let run = state.run.as_ref().ok_or(Rejection::NoActiveRun)?;
     if request.key.run != run.id {
         return Err(Rejection::WrongRun);
@@ -84,6 +87,9 @@ pub(super) fn decide(
     let mut assessment = assess(shared, state, &scene).map_err(Rejection::Target)?;
     if state.journal.repeats(request, &target) {
         // Repetir algo já entregue exige consentimento mesmo que agora pareça inofensivo.
+        assessment.tier = RiskTier::Consequential;
+    }
+    if shared.scope.asks(request.tool) {
         assessment.tier = RiskTier::Consequential;
     }
     let verifier = &shared.verifier;

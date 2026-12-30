@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use serde_json::{Map, Value};
 use tempfile::TempDir;
 use vereda_config::{
-    Config, ConfigError, ConfigStore, Face, Migration, Motion, Origin, SCHEMA_VERSION, Theme,
+    Config, ConfigError, ConfigStore, Face, Migration, Mode, Motion, Origin, SCHEMA_VERSION, Theme,
 };
 
 fn workspace() -> (TempDir, PathBuf) {
@@ -212,6 +212,9 @@ fn invalid_values_are_not_written() {
 fn os_nomes_da_aparencia_sao_os_mesmos_nos_dois_lados() {
     for face in Face::ALL {
         assert_eq!(serde_json::to_value(face).unwrap(), face.id());
+    }
+    for mode in Mode::ALL {
+        assert_eq!(serde_json::to_value(mode).unwrap(), mode.id());
     }
     for motion in Motion::ALL {
         assert_eq!(serde_json::to_value(motion).unwrap(), motion.id());

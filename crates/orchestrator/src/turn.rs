@@ -156,10 +156,13 @@ impl Session {
                 task.progress.saw_screen(screen_of(snapshot));
             }
         }
-        if self.settings.privacy.send_screenshots && self.pictures.len() < MAX_PICTURES {
+        let sees = !self.settings.manner.blind || self.peek;
+        if sees && self.settings.privacy.send_screenshots && self.pictures.len() < MAX_PICTURES {
             self.photograph_front().await;
         }
-        let mut screen = if self.settings.privacy.send_ui_tree {
+        let mut screen = if !sees {
+            "(neste modo, a tela só aparece quando o usuário manda olhar)\n".to_owned()
+        } else if self.settings.privacy.send_ui_tree {
             prompt::screen(
                 view.snapshot.as_ref(),
                 &view.windows,
