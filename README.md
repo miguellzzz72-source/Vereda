@@ -143,7 +143,7 @@ não há comparação de tempo.
 | | Vereda | BUADive |
 |---|---|---|
 | Windows | sim | sim |
-| Linux | X11, compila mas nunca foi rodado | X11 e Wayland |
+| Linux | X11, ensaiado só na conferência automática | X11 e Wayland |
 | macOS | não | sim |
 | Assinaturas | Claude Code, Codex, OpenCode, Kiro | essas e Antigravity, Cursor, Grok, Pi |
 | Chave de API | guardada no cofre do sistema | guardada no arquivo de configuração |
@@ -158,8 +158,10 @@ não há comparação de tempo.
 
 ## O que ainda não foi provado
 
-- **Linux**: o código passa no compilador e nos avisos, e as partes de dados têm testes, mas
-  nada foi executado num Linux de verdade. Só X11; numa sessão Wayland o app explica e para.
+- **Linux**: a conferência automática roda os testes num Ubuntu e, num servidor X11 sem
+  monitor, acha uma janela, digita, clica, fotografa e copia. O app aberto numa área de
+  trabalho de verdade, a leitura dos elementos (AT-SPI) e o cofre de chaves ainda não foram
+  experimentados. Só X11; numa sessão Wayland o app explica e para.
 - **Microfone**: a voz foi testada com áudio gravado, não com um microfone físico.
 - **Atualização automática**: ensaiada com arquivos locais; falta uma versão publicada.
 - **Xadrez**: a leitura acertou 15 fotos de partidas contra bots, mas nenhuma partida inteira

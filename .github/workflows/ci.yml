@@ -74,12 +74,17 @@ jobs:
           tool: cargo-llvm-cov
       - run: rustup component add llvm-tools
       - run: cargo run --locked -p vereda-download --bin preparar-voz
+      # `cargo llvm-cov` sozinho não compila os exemplos, e os testes dos provedores usam
+      # um deles como CLI de mentira. Assim ele só mede, e o `cargo test` é o de sempre.
       # O app e o backend de Windows precisam de uma tela de verdade para a maior parte.
-      - run: >
-          cargo llvm-cov --locked --workspace
-          --exclude vereda-app --exclude vereda-platform-windows
-          --lcov --output-path cobertura.info
-      - run: cargo llvm-cov report --summary-only
+      - name: Testes medidos
+        shell: bash
+        run: |
+          source <(cargo llvm-cov show-env --sh)
+          cargo llvm-cov clean --workspace
+          cargo test --locked --workspace --exclude vereda-app --exclude vereda-platform-windows
+          cargo llvm-cov report --lcov --output-path cobertura.info
+          cargo llvm-cov report --summary-only
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cobertura
