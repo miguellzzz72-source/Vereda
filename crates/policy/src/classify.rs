@@ -226,7 +226,9 @@ impl RuleSet {
                     | WindowOperation::Restore,
                 ) => {}
             },
+            // O xadrez só clica em casas de um tabuleiro, em página conferida por ele.
             ToolName::Scroll
+            | ToolName::Chess
             | ToolName::ReadClipboard
             | ToolName::ListWindows
             | ToolName::ListTabs

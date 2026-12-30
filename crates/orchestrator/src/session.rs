@@ -151,6 +151,7 @@ impl Session {
                 gate: Arc::new(parts.gate),
                 platform: parts.platform,
                 sharing,
+                board: Arc::default(),
             },
             provider: parts.provider,
             consent: parts.consent,

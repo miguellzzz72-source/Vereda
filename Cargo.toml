@@ -18,6 +18,7 @@ zeroize = "1"
 tempfile = "3"
 proptest = "1"
 vereda-domain = { path = "crates/domain" }
+vereda-chess = { path = "crates/chess" }
 vereda-config = { path = "crates/config" }
 vereda-platform = { path = "crates/platform" }
 vereda-policy = { path = "crates/policy" }
@@ -48,3 +49,7 @@ opt-level = 3
 # Sem os símbolos, que só servem para depurar, o instalador fica bem menor.
 [profile.release]
 strip = "symbols"
+
+# Sem otimizar, ler um tabuleiro e pensar levariam segundos nos testes.
+[profile.dev.package.vereda-chess]
+opt-level = 3

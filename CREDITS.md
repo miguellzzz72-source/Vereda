@@ -5,6 +5,10 @@
 a linha do tempo e correção durante a tarefa. Nenhum código, texto, prompt ou imagem dele
 foi copiado.
 
+**Xadrez.** A ideia de jogar no tabuleiro que está na tela também veio de lá. A leitura do
+tabuleiro e o motor foram escritos para este projeto: não usam Stockfish nem trazem
+desenhos de peças de nenhum site.
+
 **Fontes**, sob a SIL Open Font License 1.1 (https://openfontlicense.org): Newsreader,
 Hanken Grotesk e JetBrains Mono.
 

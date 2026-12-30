@@ -5,9 +5,10 @@
 //! ainda estar esperando por ela.
 
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use vereda_chess::Game;
 use vereda_domain::{Delivery, Evidence, RawStep, Rect, WindowId, WindowIdentity, WindowInfo};
 use vereda_platform::{DesktopPlatform, Frame, PlatformError};
 use vereda_policy::{Authorization, LiveDesktop};
@@ -29,6 +30,8 @@ pub(crate) struct Bench {
     pub(crate) gate: Arc<ExecutionGate>,
     pub(crate) platform: Arc<dyn DesktopPlatform>,
     pub(crate) sharing: Sharing,
+    /// A partida de xadrez que está na tela.
+    pub(crate) board: Arc<Mutex<Option<Game>>>,
 }
 
 impl fmt::Debug for Bench {
@@ -87,6 +90,7 @@ impl Drop for ReleaseGuard {
 struct Host<'a> {
     action: &'a InFlight,
     sharing: Sharing,
+    board: &'a Mutex<Option<Game>>,
 }
 
 impl ToolHost for Host<'_> {
@@ -104,6 +108,10 @@ impl ToolHost for Host<'_> {
 
     fn may_send_ui_tree(&self) -> bool {
         self.sharing.ui_tree
+    }
+
+    fn chess(&self) -> Option<&Mutex<Option<Game>>> {
+        Some(self.board)
     }
 }
 
@@ -156,6 +164,7 @@ impl Bench {
         let host = Host {
             action,
             sharing: self.sharing,
+            board: &self.board,
         };
         let snapshot = action.snapshot().cloned();
         let window = snapshot

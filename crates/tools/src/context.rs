@@ -1,8 +1,10 @@
 //! O que uma ferramenta enxerga e por onde ela age.
 
 use std::cell::Cell;
+use std::sync::Mutex;
 use std::time::Duration;
 
+use vereda_chess::Game;
 use vereda_domain::{ElementHandle, ElementId, Point, UiNode, UiSnapshot, WindowInfo};
 use vereda_platform::{DesktopPlatform, InputAction, PlatformError};
 
@@ -16,6 +18,12 @@ pub trait ToolHost {
     fn cancelled(&self) -> bool;
     fn may_send_screenshots(&self) -> bool;
     fn may_send_ui_tree(&self) -> bool;
+
+    /// A partida que está na tela, lembrada entre uma chamada e outra. `None` onde não há
+    /// quem a guarde.
+    fn chess(&self) -> Option<&Mutex<Option<Game>>> {
+        None
+    }
 }
 
 pub struct ToolContext<'a> {

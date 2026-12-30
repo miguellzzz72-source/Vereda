@@ -4722,6 +4722,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "vereda-chess"
+version = "0.1.0"
+dependencies = [
+ "thiserror 2.0.27",
+]
+
+[[package]]
 name = "vereda-cli"
 version = "0.1.0"
 dependencies = [
@@ -4788,6 +4795,7 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.27",
  "tokio",
+ "vereda-chess",
  "vereda-config",
  "vereda-domain",
  "vereda-platform",
@@ -4868,6 +4876,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.27",
+ "vereda-chess",
  "vereda-domain",
  "vereda-platform",
 ]

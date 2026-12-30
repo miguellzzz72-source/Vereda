@@ -10,6 +10,7 @@ use crate::observed::Outcome;
 
 mod capture_region;
 mod capture_screen;
+mod chess;
 mod click;
 mod control_window;
 mod copy_files;
@@ -37,6 +38,7 @@ mod write_clipboard;
 pub(crate) const REGISTRY: &[(vereda_domain::ToolName, Decoder)] = &[
     entry::<capture_region::CaptureRegion>(),
     entry::<capture_screen::CaptureScreen>(),
+    entry::<chess::Chess>(),
     entry::<click::Click>(),
     entry::<control_window::ControlWindow>(),
     entry::<copy_files::CopyFiles>(),

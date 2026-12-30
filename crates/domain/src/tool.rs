@@ -49,6 +49,7 @@ tool_names! {
     CaptureRegion => "capture_region",
     Wait => "wait",
     Inspect => "inspect",
+    Chess => "chess",
     Finish => "finish",
 }
 

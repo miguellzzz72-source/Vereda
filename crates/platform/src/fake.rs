@@ -91,6 +91,7 @@ struct State {
     clipboard: Option<ClipboardContent>,
     tabs: Vec<BrowserTab>,
     files: Folders,
+    picture: Option<Frame>,
     calls: Vec<FakeCall>,
     held: HashSet<Held>,
     revoked: HashSet<Permission>,
@@ -229,6 +230,11 @@ impl FakeDesktop {
     /// Simula um gerenciador de senhas copiando algo marcado como sigiloso.
     pub fn conceal_clipboard(&self, _secret: &str) {
         self.lock().clipboard = Some(ClipboardContent::Concealed);
+    }
+
+    /// O que as próximas capturas mostram.
+    pub fn show(&self, frame: Frame) {
+        self.lock().picture = Some(frame);
     }
 
     pub fn calls(&self) -> Vec<FakeCall> {
@@ -405,11 +411,12 @@ impl Screen for FakeDesktop {
         let state = self.lock();
         state.require(Permission::ScreenCapture)?;
         self.record(state, FakeCall::Capture(target))?;
-        Ok(Frame {
+        let shown = self.lock().picture.clone();
+        Ok(shown.unwrap_or(Frame {
             width: 1,
             height: 1,
             rgba: vec![0; 4],
-        })
+        }))
     }
 }
 

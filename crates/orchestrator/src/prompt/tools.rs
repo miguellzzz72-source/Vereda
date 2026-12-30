@@ -291,6 +291,36 @@ pub(crate) const TOOLS: &[ToolDoc] = &[
         examples: &["{}", r#"{"on":"e2"}"#],
     },
     ToolDoc {
+        tool: ToolName::Chess,
+        about: "Joga e analisa xadrez no tabuleiro que está na janela da frente. Lê as peças, \
+calcula, faz o lance e espera a resposta: não clique nas casas. Só vale contra robôs e em \
+páginas de análise ou de problemas.",
+        args: &[
+            may(
+                "do",
+                "\"play\" (padrão) faz um lance; \"analyze\" só diz o melhor",
+            ),
+            may(
+                "move",
+                "o lance que o usuário pediu, como e2e4; sem ele, eu escolho",
+            ),
+            may(
+                "fen",
+                "a posição da tela, só quando a ferramenta disser que não a reconheceu",
+            ),
+            may(
+                "bottom",
+                "\"white\" ou \"black\": quem está embaixo, junto com fen",
+            ),
+        ],
+        examples: &[
+            "{}",
+            r#"{"do":"analyze"}"#,
+            r#"{"move":"e7e8q"}"#,
+            r#"{"fen":"4k3/8/8/8/8/8/4P3/4K3 w - - 0 1","bottom":"white"}"#,
+        ],
+    },
+    ToolDoc {
         tool: ToolName::Finish,
         about: "Conclui a tarefa. Vale o mesmo que `done`; use um dos dois.",
         args: &[must("summary", "1 a 2000 caracteres para o usuário")],
@@ -427,6 +457,9 @@ mod tests {
                 r#"{"x":0,"y":0,"width":4097,"height":1}"#,
             ),
             (ToolName::Wait, r#"{"ms":30001}"#),
+            (ToolName::Chess, r#"{"do":"analyze","move":"e2e4"}"#),
+            (ToolName::Chess, r#"{"bottom":"white"}"#),
+            (ToolName::Chess, r#"{"fen":"nada"}"#),
         ];
         for (tool, args) in refused {
             assert!(parse(tool, local(args)).is_err(), "{tool:?} {args}");

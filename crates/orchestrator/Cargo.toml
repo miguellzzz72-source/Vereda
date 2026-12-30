@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+vereda-chess.workspace = true
 vereda-domain.workspace = true
 vereda-policy.workspace = true
 vereda-config.workspace = true

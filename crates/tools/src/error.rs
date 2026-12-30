@@ -1,3 +1,4 @@
+use vereda_chess::SeeError;
 use vereda_domain::ToolName;
 use vereda_platform::PlatformError;
 
@@ -30,6 +31,15 @@ pub enum ToolError {
     #[error("o tempo de espera acabou")]
     TimedOut,
     #[error(transparent)]
+    Chess(#[from] SeeError),
+    #[error(
+        "xadrez aqui só contra robôs e em páginas de análise ou de problemas: contra outra \
+         pessoa seria trapaça"
+    )]
+    NotFairPlay,
+    #[error("não vi o lance aparecer no tabuleiro")]
+    MoveNotSeen,
+    #[error(transparent)]
     Platform(#[from] PlatformError),
 }
 
@@ -50,7 +60,10 @@ impl ToolError {
             | Self::Disabled
             | Self::SharingDisabled
             | Self::Cancelled
-            | Self::TimedOut => true,
+            | Self::TimedOut
+            | Self::Chess(_)
+            | Self::NotFairPlay
+            | Self::MoveNotSeen => true,
         }
     }
 }

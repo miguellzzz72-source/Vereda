@@ -17,7 +17,7 @@ pub(super) fn accepts(tool: ToolName, target: &TargetSpec) -> bool {
         ToolName::Scroll => {
             matches!(target, Element { .. } | Point { .. } | Window { .. })
         }
-        ToolName::ControlWindow => matches!(target, Window { .. }),
+        ToolName::ControlWindow | ToolName::Chess => matches!(target, Window { .. }),
         // Com `paste`, precisam do foco; ver `CallDetails::pastes`.
         ToolName::WriteClipboard | ToolName::CopyFiles => {
             matches!(target, Focus { .. } | Desktop)
@@ -64,6 +64,7 @@ pub(super) fn touches_desktop(tool: ToolName) -> bool {
         | ToolName::PressKeys
         | ToolName::HoldKey
         | ToolName::Scroll
+        | ToolName::Chess
         | ToolName::Drag
         | ToolName::Draw
         | ToolName::ReadClipboard
@@ -93,6 +94,7 @@ pub(super) fn disturbs_screen(tool: ToolName) -> bool {
         | ToolName::PressKeys
         | ToolName::HoldKey
         | ToolName::Scroll
+        | ToolName::Chess
         | ToolName::Drag
         | ToolName::Draw
         | ToolName::LaunchApp
@@ -125,6 +127,7 @@ pub(super) fn is_addressed_by_element(tool: ToolName) -> bool {
         | ToolName::PressKeys
         | ToolName::HoldKey
         | ToolName::Scroll
+        | ToolName::Chess
         | ToolName::Drag
         | ToolName::Draw
         | ToolName::ReadClipboard

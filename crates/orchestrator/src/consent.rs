@@ -118,6 +118,7 @@ fn describe(tool: ToolName, request: &ConsentRequest, node: Option<&UiNode>) -> 
         ToolName::Drag => format!("arrastar a partir de {on}"),
         ToolName::Draw => "desenhar na janela".to_owned(),
         ToolName::Scroll => format!("rolar {on}"),
+        ToolName::Chess => "jogar ou analisar xadrez".to_owned(),
         ToolName::WriteClipboard => format!("copiar {}{paste}", quoted(&call.text)),
         ToolName::CopyFiles => format!("copiar os arquivos {}{paste}", names()),
         ToolName::LaunchApp => format!("abrir o programa {}", names()),

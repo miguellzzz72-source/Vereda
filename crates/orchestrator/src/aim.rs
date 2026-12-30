@@ -125,7 +125,7 @@ impl Prepared {
                 let window = window.ok_or(AimError::NoSuchWindow)?;
                 Ok(TargetSpec::Window { window })
             }
-            ToolName::Scroll => {
+            ToolName::Scroll | ToolName::Chess => {
                 let window = front().ok_or(AimError::NoScreen)?;
                 Ok(TargetSpec::Window { window })
             }

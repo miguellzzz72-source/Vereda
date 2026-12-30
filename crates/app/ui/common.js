@@ -13,7 +13,7 @@ const TOOLS = {
   write_clipboard: "Copiou um texto", copy_files: "Copiou arquivos", launch_app: "Abriu um programa", open_url: "Abriu um site",
   open_path: "Abriu um arquivo", list_files: "Procurou arquivos", list_windows: "Viu as janelas abertas", list_tabs: "Viu as abas abertas",
   focus_tab: "Trocou de aba", control_window: "Mexeu numa janela", capture_screen: "Olhou a tela", capture_region: "Olhou um pedaço da tela",
-  wait: "Esperou", inspect: "Leu a janela", finish: "Concluiu",
+  chess: "Jogou xadrez", wait: "Esperou", inspect: "Leu a janela", finish: "Concluiu",
 };
 const ENDINGS = {
   cancelled: "Parei.", stalled: "Não consegui avançar.", step_limit: "Cheguei ao limite de passos.", failed: "Algo deu errado.",

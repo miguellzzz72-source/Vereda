@@ -31,6 +31,7 @@ pub fn baseline_tier(tool: ToolName) -> RiskTier {
         | ToolName::OpenUrl
         | ToolName::OpenPath
         | ToolName::FocusTab
-        | ToolName::ControlWindow => RiskTier::Reversible,
+        | ToolName::ControlWindow
+        | ToolName::Chess => RiskTier::Reversible,
     }
 }

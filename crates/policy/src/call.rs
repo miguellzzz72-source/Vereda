@@ -166,6 +166,9 @@ impl CallDetails {
                 out.window = control.window.map(WindowId);
                 out.window_operation = Some(control.action);
             }
+            ToolName::Chess => {
+                let _: ChessArgs = parse(args)?;
+            }
             // Não agem sobre um alvo nem têm argumento que mude o risco.
             ToolName::ReadClipboard
             | ToolName::ListWindows
@@ -249,6 +252,19 @@ struct ScrollArgs {
     _dx: Option<Value>,
     #[serde(rename = "dy")]
     _dy: Option<Value>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChessArgs {
+    #[serde(rename = "do")]
+    _do: Option<Value>,
+    #[serde(rename = "move")]
+    _move: Option<Value>,
+    #[serde(rename = "fen")]
+    _fen: Option<Value>,
+    #[serde(rename = "bottom")]
+    _bottom: Option<Value>,
 }
 
 #[derive(Deserialize)]

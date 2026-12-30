@@ -44,6 +44,11 @@ fn samples() -> Vec<(ToolName, String)> {
         (T::Wait, r#"{"appears":"a","ms":10}"#),
         (T::Wait, r#"{"gone":"a"}"#),
         (T::Inspect, r#"{"on":"e1"}"#),
+        (T::Chess, r#"{"do":"play","move":"e7e8q"}"#),
+        (
+            T::Chess,
+            r#"{"do":"analyze","fen":"8/4P3/k7/8/8/8/6K1/8 w - - 0 1","bottom":"white"}"#,
+        ),
         (T::Finish, r#"{"summary":"ok"}"#),
     ];
     let mut all: Vec<(ToolName, String)> = fixed
