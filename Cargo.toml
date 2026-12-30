@@ -24,6 +24,7 @@ vereda-connect = { path = "crates/connect" }
 vereda-platform = { path = "crates/platform" }
 vereda-policy = { path = "crates/policy" }
 vereda-stream = { path = "crates/stream" }
+vereda-foreman = { path = "crates/foreman" }
 vereda-mcp = { path = "crates/mcp" }
 vereda-orchestrator = { path = "crates/orchestrator" }
 vereda-tools = { path = "crates/tools" }

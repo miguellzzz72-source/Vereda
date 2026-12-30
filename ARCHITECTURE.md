@@ -31,6 +31,7 @@ confere tudo de novo no instante de agir.**
 | `download`, `update` | arquivos conferidos por SHA-256; versões novas | não |
 | `mcp` | o Vereda atendendo outro agente, e o mensageiro que leva os passos ao app aberto | não |
 | `connect` | liga e desliga outros programas ao Vereda | só para rodar as CLIs sem janela |
+| `foreman` | o orquestrador: copia um projeto, conduz o Claude Code e só aceita o que foi provado | não |
 | `app`, `cli` | montam as peças; é aqui que se escolhe o sistema | sim |
 
 As setas de dependência só descem: `domain` não depende de ninguém, e nada depende de `app` ou
@@ -106,6 +107,17 @@ chegou ao app.
 No app, a visita é uma sessão comum cujo provedor é `mcp::Remote`: passa pelo mesmo gate, com o
 mesmo cursor e as mesmas perguntas. Só uma sessão roda por vez. O nome que o programa diz ter
 aparece na tela, mas não decide nada.
+
+## Trabalhos longos
+
+`foreman` é o único lugar em que uma CLI trabalha com ferramentas. O Claude Code roda preso a um
+clone do projeto, sem endereço remoto, sem ajustes nem ganchos da pessoa, e cada passo que pediria
+permissão passa por `permit::weigh`. O que publica, entra em contas, muda o sistema ou lê segredos é
+recusado ali, sem consultar modelo nenhum; o duvidoso é julgado pelo condutor ou pela pessoa, e
+silêncio nunca vale como sim. O relato do agente não decide nada: `cycle` roda as provas, pede a
+revisão e só então guarda o ponto. O estado vai para o disco a cada passo, e retomar volta ao
+último ponto provado. Isso evita enganos, mas não é uma parede: o código que as provas rodam
+alcança o computador.
 
 ## Sistemas
 

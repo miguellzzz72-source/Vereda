@@ -14,6 +14,7 @@ path = "src/main.rs"
 [dependencies]
 vereda-domain.workspace = true
 vereda-config.workspace = true
+vereda-foreman.workspace = true
 vereda-mcp.workspace = true
 vereda-platform.workspace = true
 vereda-policy.workspace = true

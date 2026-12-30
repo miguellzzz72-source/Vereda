@@ -4753,6 +4753,7 @@ dependencies = [
  "url",
  "vereda-config",
  "vereda-domain",
+ "vereda-foreman",
  "vereda-mcp",
  "vereda-orchestrator",
  "vereda-platform",
@@ -4812,6 +4813,21 @@ dependencies = [
  "tar",
  "tempfile",
  "thiserror 2.0.27",
+]
+
+[[package]]
+name = "vereda-foreman"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "process-wrap",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.27",
+ "tokio",
+ "vereda-domain",
+ "vereda-providers",
 ]
 
 [[package]]

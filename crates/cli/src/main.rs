@@ -2,6 +2,7 @@
 
 mod arena;
 mod desktop;
+mod job;
 mod mcp;
 mod net;
 mod run;
@@ -38,6 +39,9 @@ enum Command {
     },
     /// Atende outro agente por MCP: ele pede, e as confirmações aparecem para você.
     Mcp(mcp::McpArgs),
+    /// Conduz o Claude Code num trabalho longo, até ficar provado.
+    #[command(subcommand)]
+    Job(job::JobCommand),
     /// Vê se dá para chegar aos serviços usados, sem mandar conta nem chave.
     NetCheck,
     /// Fotografa a interface em PNG, sem abrir o app.
@@ -58,6 +62,7 @@ async fn main() -> ExitCode {
         Command::Providers { discover: true } => Ok(run::discover()),
         Command::Providers { discover: false } => run::providers().await,
         Command::Mcp(args) => mcp::serve(args).await,
+        Command::Job(command) => job::handle(command).await,
         Command::NetCheck => net::check().await,
         Command::Snap(args) => snap::run(args).await,
         Command::Arena(args) => arena::run(args).await,

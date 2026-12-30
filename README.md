@@ -129,6 +129,7 @@ cargo build --release -p vereda-cli   # cria target/release/vereda.exe
 |---|---|
 | `vereda run "abra a calculadora"` | cumpre um pedido; `--only-app notepad` o prende a um programa |
 | `vereda providers [--discover]` | confere as CLIs logadas, sem gastar cota |
+| `vereda job new "OBJETIVO" --project PASTA` | conduz o Claude Code numa cópia do projeto até o resultado ficar provado. `resume`, `list`, `report`, `bring` e `discard` cuidam dos trabalhos |
 | `vereda mcp [--http PORTA]` | atende outro agente sem o app: as perguntas vêm numa janela do sistema. Com `--http`, só em `127.0.0.1` e com a senha de `VEREDA_MCP_TOKEN` ou uma sorteada |
 | `vereda arena` | repete tarefas gravadas e cobra acerto e tempo |
 | `vereda uia-dump` | mostra o que ele enxerga na janela da frente |
