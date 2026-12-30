@@ -1,6 +1,6 @@
 // A janela principal: caderno, ajustes e boas-vindas, com os dados do motor.
 const root = $("companion");
-let recording = false, data = null, view = new URLSearchParams(location.search).get("janela") || "diary", chosenId = null, known = null, voice = null, problem = "";
+let recording = false, data = null, view = new URLSearchParams(location.search).get("janela") || "diary", chosenId = null, known = null, voice = null, update = null, problem = "";
 const nest = (level, pose = "idle") => `<canvas class="px oven" data-pose="${pose}" data-nest="${level}" role="img" aria-label="Ninho em construção"></canvas>`;
 const PROVIDERS = { claude_code: "Claude Code", codex: "Codex", open_code: "OpenCode" };
 const providerOf = () => PROVIDERS[data.config.provider.kind] || "Claude Code";
@@ -49,6 +49,21 @@ function voiceRows() {
   const names = [...new Set([...voice.microphones, data.config.speech.microphone].filter(Boolean))];
   return ask + setRow("Microfone", names.length ? "Qual deles ouve você." : "Nenhum encontrado. Conecte um e abra os ajustes de novo.", `<select id="mics" aria-label="Microfone"><option value="">Padrão do sistema</option>${names.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("")}</select>`);
 }
+function versionRow() {
+  if (!update) return '<p class="set">Conferindo a versão…</p>';
+  const { current, status } = update;
+  const look = '<button class="quiet" type="button" data-update="check_update">Procurar agora</button>';
+  const [about, act] = {
+    unknown: ["Ainda não procurei uma mais nova.", look],
+    checking: ["Procurando uma mais nova…", ""],
+    current: ["É a mais nova.", look],
+    downloading: [`Baixando a versão ${esc(status.version)}…`, ""],
+    ready: [`A versão ${esc(status.version)} está pronta. O app fecha, atualiza e volta.`, '<button class="quiet" type="button" data-update="install_update">Atualizar agora</button>'],
+    failed: [`Não consegui procurar: ${esc(status.text)}`, look],
+    unsupported: ["Aqui, quem atualiza é o seu sistema.", ""],
+  }[status.kind];
+  return setRow(`Vereda ${esc(current)}`, about, act);
+}
 function settings() {
   const warn = problem || (data.config_error ? `Não consegui ler sua configuração, então nada será gravado: ${data.config_error}` : "");
   return `${side()}<div class="view settings"><h1>Ajustes</h1>${warn ? `<p class="warn">${esc(warn)}</p>` : ""}
@@ -67,7 +82,9 @@ function settings() {
     ${setRow("Tema do caderno", "Papel de dia, carvão à noite.", choice("interface.theme", { system: "Do sistema", light: "Claro", dark: "Escuro" }))}
     ${setRow("Mascote", "Quem mora no notch.", `<select id="mascots" aria-label="Mascote"><option value="pixel">Claude em pixels</option><option value="broto">Broto</option><option value="passaro">Passarinho</option><option value="minha">Minha imagem…</option></select>`)}
     ${setRow("Esconder o notch", "O atalho e a bandeja continuam valendo.", toggle("Esconder o notch", "interface.hide_hud"))}
-    ${setRow("Continuar na bandeja", "Com o notch escondido, fechar o caderno não encerra o app.", toggle("Continuar na bandeja", "interface.close_to_tray"))}</div>`;
+    ${setRow("Continuar na bandeja", "Com o notch escondido, fechar o caderno não encerra o app.", toggle("Continuar na bandeja", "interface.close_to_tray"))}
+    <h2>Versão</h2><p>Nada é instalado sem o seu clique.</p>${versionRow()}
+    ${setRow("Procurar versão nova", "Pergunta ao GitHub uma vez por dia, sem dizer quem você é, e baixa se houver.", toggle("Procurar versão nova", "updates.automatic"))}</div>`;
 }
 function welcome() {
   const claude = known?.find((p) => p.kind === "claude_code"), ready = claude && !claude.problem;
@@ -99,6 +116,7 @@ async function open(next) {
   await Promise.all([
     invoke("providers").then((found) => { known = found; }),
     invoke("voice_state").then((found) => { voice = { ...found, progress: voice?.progress }; }),
+    invoke("update_state").then((found) => { update = found; }),
   ]);
   paintView(true);
 }
@@ -124,6 +142,7 @@ root.addEventListener("click", (e) => {
   else if (d.set) save((c) => { const keys = d.set.split("."), last = keys.pop(); keys.reduce((x, k) => x[k], c)[last] = d.value; }).catch(fail);
   else if (d.provider) save((c) => { c.provider = { kind: d.provider, model: null, base_url: null, api_key_ref: null }; }).catch(fail);
   else if (d.voice) invoke(d.voice).then(async () => { voice = await invoke("voice_state"); paintView(true); }).catch((error) => { problem = String(error); paintView(true); });
+  else if (d.update) invoke(d.update).catch((error) => { problem = String(error); paintView(true); });
   else if ("record" in d) { recording = !recording; paintView(true); }
   else if (d.copy) { const entry = current(); navigator.clipboard.writeText(d.copy === "md" ? markdown(entry) : JSON.stringify(entry, null, 2)).then(() => { b.textContent = "Copiado"; }).catch(fail); }
   else if ("start" in d) save((c) => { c.provider.kind ||= "claude_code"; }).then(() => { if (problem) return open("settings"); return open("diary").then(() => invoke("call_island")); }).catch(fail);
@@ -166,5 +185,6 @@ on("voice_install", async (step) => {
   else { problem = step.text || ""; voice = await invoke("voice_state"); return refresh().catch(fail); }
   if ($("voice-progress")) $("voice-progress").textContent = voice.progress;
 });
+on("update", (status) => { if (!update) return; update.status = status; if (view === "settings") paintView(true); });
 on("view", (next) => open(next).catch(fail));
 open(view).catch(fail);

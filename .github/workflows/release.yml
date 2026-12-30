@@ -1,0 +1,64 @@
+# Publica uma versão quando uma etiqueta como `v0.2.0` chega ao GitHub.
+#
+# O app instalado procura por `SHA256SUMS` e pelo instalador nesta mesma página, então os
+# nomes dos arquivos fazem parte do contrato com `vereda-update`.
+name: Versão
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Instalador do Windows
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: A etiqueta e o Cargo.toml dizem a mesma versão
+        shell: bash
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "vereda-app") | .version')
+          test "v$version" = "$GITHUB_REF_NAME"
+      - run: cargo run --locked -p vereda-download --bin preparar-voz
+      - run: cargo test --locked --workspace
+      - name: Instalador
+        working-directory: crates/app
+        run: npx -y @tauri-apps/cli@2.13.1 build -- --locked
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows
+          path: target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+
+  publish:
+    name: Somas, atestado e rascunho
+    needs: windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: pacotes
+          merge-multiple: true
+      - run: sha256sum -- * > SHA256SUMS && cat SHA256SUMS
+        working-directory: pacotes
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: pacotes/*
+      # Fica como rascunho: ninguém recebe a versão antes de alguém ler e publicar.
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --generate-notes pacotes/*
+        env:
+          GH_TOKEN: ${{ github.token }}

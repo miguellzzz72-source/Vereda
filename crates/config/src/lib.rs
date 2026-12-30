@@ -13,6 +13,7 @@ pub use latency::{LatencyProfile, Timings};
 pub use migrate::{MIGRATIONS, Migration};
 pub use schema::{
     Config, Hotkeys, Interface, Limits, PrivacySettings, ProviderSettings, SCHEMA_VERSION, Speech,
+    Updates,
 };
 pub use store::{ConfigStore, Loaded, Origin};
 pub use types::{ApiBaseUrl, ApiBaseUrlError, LanguageTag, LanguageTagError, Motion, Theme};

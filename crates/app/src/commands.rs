@@ -8,7 +8,7 @@ use vereda_config::Config;
 use vereda_domain::ProviderKind;
 
 use crate::engine::{Engine, Entry, lock, provider};
-use crate::{keys, voice, windows};
+use crate::{keys, updates, voice, windows};
 
 const MAX_REQUEST: usize = 8_000;
 
@@ -186,4 +186,29 @@ pub fn install_voice(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub fn cancel_voice_install(app: AppHandle) {
     voice::cancel_install(&app);
+}
+
+#[derive(Serialize)]
+pub struct UpdateState {
+    /// A versão que está rodando.
+    current: &'static str,
+    status: updates::Status,
+}
+
+#[tauri::command]
+pub fn update_state(app: AppHandle) -> UpdateState {
+    UpdateState {
+        current: env!("CARGO_PKG_VERSION"),
+        status: updates::status(&app),
+    }
+}
+
+#[tauri::command]
+pub fn check_update(app: AppHandle) {
+    updates::check(&app);
+}
+
+#[tauri::command]
+pub fn install_update(app: AppHandle) -> Result<(), String> {
+    updates::install(&app)
 }

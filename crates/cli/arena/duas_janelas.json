@@ -1,0 +1,64 @@
+{
+  "name": "troca de janela e escreve lá",
+  "request": "anote o recado nas notas",
+  "windows": [
+    {
+      "id": 1,
+      "process": "chat.exe",
+      "title": "Conversa",
+      "elements": [
+        {
+          "id": 1,
+          "role": "text_field",
+          "name": "Mensagem",
+          "focused": true
+        },
+        {
+          "id": 2,
+          "role": "button",
+          "name": "Negrito"
+        },
+        {
+          "id": 3,
+          "role": "button",
+          "name": "Enviar"
+        },
+        {
+          "id": 9,
+          "role": "text",
+          "name": "Pronto"
+        },
+        {
+          "id": 4,
+          "role": "text",
+          "name": "Recado: comprar pão"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "process": "notas.exe",
+      "title": "Notas",
+      "elements": [
+        {
+          "id": 1,
+          "role": "text_field",
+          "name": "Texto",
+          "focused": true
+        }
+      ]
+    }
+  ],
+  "turns": [
+    "{\"steps\": [{\"tool\": \"control_window\", \"args\": {\"action\": \"focus\", \"window\": 2}}]}",
+    "{\"steps\": [{\"tool\": \"type_text\", \"args\": {\"into\": \"e1\", \"text\": \"comprar pão\"}}]}",
+    "{\"steps\": [], \"done\": \"Anotado.\"}"
+  ],
+  "expect": {
+    "outcome": "completed",
+    "effects": [
+      "focus 2",
+      "type comprar pão"
+    ]
+  }
+}

@@ -6,6 +6,7 @@ mod engine;
 mod keys;
 mod shown;
 mod stage;
+mod updates;
 mod voice;
 mod windows;
 
@@ -71,14 +72,19 @@ fn main() {
             commands::voice_state,
             commands::install_voice,
             commands::cancel_voice_install,
+            commands::update_state,
+            commands::check_update,
+            commands::install_update,
         ])
         .setup(|app| {
             let app = app.handle();
             app.manage(voice::Voice::default());
+            app.manage(updates::Updates::default());
             app.manage(Engine::start(app.clone())?);
             windows::open(app)?;
             tray(app)?;
             keys::listen(app);
+            updates::watch(app);
             // Sem provedor escolhido, é a primeira vez.
             let first = lock(&app.state::<Engine>().shared.config)
                 .provider

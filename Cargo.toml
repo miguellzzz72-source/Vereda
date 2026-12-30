@@ -26,6 +26,7 @@ vereda-orchestrator = { path = "crates/orchestrator" }
 vereda-tools = { path = "crates/tools" }
 vereda-providers = { path = "crates/providers" }
 vereda-download = { path = "crates/download" }
+vereda-update = { path = "crates/update" }
 vereda-voice = { path = "crates/voice" }
 vereda-platform-windows = { path = "crates/platform-windows" }
 
@@ -43,3 +44,7 @@ expect_used = "warn"
 opt-level = 3
 [profile.dev.package.libbz2-rs-sys]
 opt-level = 3
+
+# Sem os símbolos, que só servem para depurar, o instalador fica bem menor.
+[profile.release]
+strip = "symbols"

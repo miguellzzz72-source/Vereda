@@ -22,6 +22,7 @@ pub struct Config {
     pub interface: Interface,
     pub latency: LatencyProfile,
     pub speech: Speech,
+    pub updates: Updates,
 }
 
 impl Default for Config {
@@ -36,6 +37,7 @@ impl Default for Config {
             interface: Interface::default(),
             latency: LatencyProfile::default(),
             speech: Speech::default(),
+            updates: Updates::default(),
         }
     }
 }
@@ -128,6 +130,20 @@ pub struct Interface {
     pub hide_hud: bool,
     pub close_to_tray: bool,
     pub answers_on_screen: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Updates {
+    /// Pergunta ao GitHub, uma vez por dia, se há versão nova, e a baixa. Instalar é
+    /// sempre um pedido da pessoa.
+    pub automatic: bool,
+}
+
+impl Default for Updates {
+    fn default() -> Self {
+        Self { automatic: true }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

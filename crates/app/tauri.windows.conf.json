@@ -1,0 +1,30 @@
+{
+  "bundle": {
+    "targets": [
+      "nsis"
+    ],
+    "resources": {
+      "../../third-party/sherpa-onnx/onnxruntime.dll": "onnxruntime.dll",
+      "../../third-party/sherpa-onnx/sherpa-onnx-c-api.dll": "sherpa-onnx-c-api.dll",
+      "../../CREDITS.md": "CREDITS.md",
+      "../../LICENSE": "LICENSE.txt"
+    },
+    "windows": {
+      "allowDowngrades": false,
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper",
+        "silent": true
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "languages": [
+          "PortugueseBR",
+          "English"
+        ],
+        "displayLanguageSelector": false,
+        "compression": "lzma"
+      }
+    }
+  }
+}

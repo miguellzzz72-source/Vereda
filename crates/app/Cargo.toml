@@ -12,7 +12,7 @@ name = "vereda-app"
 path = "src/main.rs"
 
 [build-dependencies]
-tauri-build = "2"
+tauri-build = { version = "2", features = [] }
 
 [dependencies]
 vereda-domain.workspace = true
@@ -21,6 +21,7 @@ vereda-platform.workspace = true
 vereda-policy.workspace = true
 vereda-providers.workspace = true
 vereda-orchestrator.workspace = true
+vereda-update.workspace = true
 vereda-voice.workspace = true
 async-trait = "0.1"
 serde.workspace = true

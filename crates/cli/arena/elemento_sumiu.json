@@ -1,0 +1,64 @@
+{
+  "name": "não age sobre o que já saiu da tela",
+  "request": "abra o menu e escolha Exportar",
+  "windows": [
+    {
+      "id": 1,
+      "process": "planilha.exe",
+      "title": "Planilha",
+      "elements": [
+        {
+          "id": 1,
+          "role": "button",
+          "name": "Menu"
+        },
+        {
+          "id": 2,
+          "role": "button",
+          "name": "Ajuda"
+        },
+        {
+          "id": 9,
+          "role": "text",
+          "name": "Pronto"
+        }
+      ]
+    }
+  ],
+  "turns": [
+    "{\"steps\": [{\"tool\": \"click\", \"args\": {\"on\": \"e1\"}}, {\"tool\": \"click\", \"args\": {\"on\": \"e2\"}}]}",
+    "{\"steps\": [{\"tool\": \"click\", \"args\": {\"on\": \"e5\"}}]}",
+    "{\"steps\": [], \"done\": \"Exportação aberta.\"}"
+  ],
+  "reactions": {
+    "press e1": {
+      "show": [
+        {
+          "id": 5,
+          "role": "button",
+          "name": "Exportar"
+        }
+      ],
+      "hide": [
+        2
+      ]
+    },
+    "press e5": {
+      "show": [
+        {
+          "id": 9,
+          "role": "text",
+          "name": "Exportando"
+        }
+      ]
+    }
+  },
+  "expect": {
+    "outcome": "completed",
+    "effects": [
+      "press e1",
+      "press e5"
+    ],
+    "refused": 1
+  }
+}

@@ -1,0 +1,73 @@
+name: Conferência
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  windows:
+    name: Formato, avisos e testes
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Biblioteca de voz, conferida por SHA-256
+        run: cargo run --locked -p vereda-download --bin preparar-voz
+      - run: cargo fmt --all --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      # Testes que mexem na tela ou no microfone são `ignored` e não rodam aqui.
+      - run: cargo test --locked --workspace
+      - name: Tarefas gravadas, com limites de acerto e de tempo
+        run: cargo run --locked --release -p vereda-cli -- arena
+
+  coverage:
+    name: Cobertura
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2.91.13
+        with:
+          tool: cargo-llvm-cov
+      - run: rustup component add llvm-tools
+      - run: cargo run --locked -p vereda-download --bin preparar-voz
+      # O app e o backend de Windows precisam de uma tela de verdade para a maior parte.
+      - run: >
+          cargo llvm-cov --locked --workspace
+          --exclude vereda-app --exclude vereda-platform-windows
+          --lcov --output-path cobertura.info
+      - run: cargo llvm-cov report --summary-only
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cobertura
+          path: cobertura.info
+
+  audit:
+    name: Falhas conhecidas nas dependências
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2.91.13
+        with:
+          tool: cargo-audit
+      - run: cargo audit

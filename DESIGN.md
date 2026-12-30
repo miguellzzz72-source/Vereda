@@ -71,6 +71,12 @@ em `%APPDATA%\Vereda\idiomas` acrescenta outra língua, que também precisa cons
 
 O som é entendido nesta máquina, não é gravado e não sai dela. Só o texto vai ao provedor.
 
+## Versão nova
+
+O app pergunta ao GitHub uma vez por dia se há versão nova, baixa e confere o SHA-256. A ilha
+oferece cada versão uma vez só, em repouso; quem recusa encontra o botão nos ajustes. Nada é
+instalado sem o clique da pessoa, e a procura pode ser desligada.
+
 ## Mascote
 
 O mascote padrão é o Claude em pixels, com corpo terracota, braços curtos e quatro pés.

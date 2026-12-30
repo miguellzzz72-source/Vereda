@@ -1,6 +1,5 @@
 {
   "productName": "Vereda",
-  "version": "0.1.0",
   "identifier": "app.vereda.desktop",
   "build": { "frontendDist": "ui" },
   "app": {
@@ -8,5 +7,13 @@
     "windows": [],
     "security": { "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost" }
   },
-  "bundle": { "active": false, "icon": ["icons/icon.png", "icons/icon.ico"] }
+  "bundle": {
+    "active": true,
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon-512.png", "icons/icon.png", "icons/icon.icns", "icons/icon.ico"],
+    "category": "Productivity",
+    "shortDescription": "Um assistente que usa o computador por você.",
+    "longDescription": "Peça por escrito ou por voz. Ele usa o mouse e o teclado, mostra cada gesto e pergunta antes de enviar, pagar ou apagar.",
+    "copyright": "Licença MIT",
+    "licenseFile": "../../LICENSE"
+  }
 }

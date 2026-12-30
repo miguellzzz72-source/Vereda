@@ -1,0 +1,55 @@
+{
+  "name": "aciona um botão simples",
+  "request": "coloque em negrito",
+  "windows": [
+    {
+      "id": 1,
+      "process": "chat.exe",
+      "title": "Conversa",
+      "elements": [
+        {
+          "id": 1,
+          "role": "text_field",
+          "name": "Mensagem",
+          "focused": true
+        },
+        {
+          "id": 2,
+          "role": "button",
+          "name": "Negrito"
+        },
+        {
+          "id": 3,
+          "role": "button",
+          "name": "Enviar"
+        },
+        {
+          "id": 9,
+          "role": "text",
+          "name": "Pronto"
+        }
+      ]
+    }
+  ],
+  "turns": [
+    "{\"steps\": [{\"tool\": \"click\", \"args\": {\"on\": \"e2\"}}]}",
+    "{\"steps\": [], \"done\": \"Está em negrito.\"}"
+  ],
+  "reactions": {
+    "press e2": {
+      "show": [
+        {
+          "id": 9,
+          "role": "text",
+          "name": "Negrito ligado"
+        }
+      ]
+    }
+  },
+  "expect": {
+    "outcome": "completed",
+    "effects": [
+      "press e2"
+    ]
+  }
+}

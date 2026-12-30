@@ -4717,6 +4717,7 @@ dependencies = [
  "vereda-platform-windows",
  "vereda-policy",
  "vereda-providers",
+ "vereda-update",
  "vereda-voice",
 ]
 
@@ -4726,6 +4727,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "clap",
+ "serde",
  "serde_json",
  "tokio",
  "vereda-config",
@@ -4868,6 +4870,17 @@ dependencies = [
  "thiserror 2.0.27",
  "vereda-domain",
  "vereda-platform",
+]
+
+[[package]]
+name = "vereda-update"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.27",
+ "vereda-download",
 ]
 
 [[package]]

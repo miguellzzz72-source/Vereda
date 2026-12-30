@@ -21,6 +21,7 @@ vereda-orchestrator.workspace = true
 vereda-voice.workspace = true
 async-trait = "0.1"
 clap = { version = "4", features = ["derive"] }
+serde.workspace = true
 serde_json.workspace = true
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
 

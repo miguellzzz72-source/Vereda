@@ -7,7 +7,7 @@ const card = (html, pose) => ({ kind: "card", pose, html: `<header><b>${NAME}</b
 const text = (value, cls = "") => `<p class="serif line ${cls}">${esc(value)}</p>`;
 const say = (value, caret) => `<p class="say ${value.length > 130 ? "long scroll" : ""}"><span data-say>${esc(value)}</span>${caret ? '<i class="caret"></i>' : ""}</p>`;
 
-let running = false, done = 0, last = "", label = "", saidUntil = 0, later = 0, asking = false, version = 0, draft = "", missed = null;
+let running = false, done = 0, last = "", label = "", saidUntil = 0, later = 0, asking = false, version = 0, draft = "", missed = null, offer = null;
 
 function setState(id, face, width) {
   const old = [...faces.children].filter((el) => !el.inert);
@@ -46,7 +46,16 @@ function follow() {
   };
   step();
 }
-const idle = () => setState("idle", pill(`<button class="wake" type="button" aria-label="Escrever um pedido para ${NAME}">${NAME}</button>`, "idle"));
+function idle() {
+  setState("idle", pill(`<button class="wake" type="button" aria-label="Escrever um pedido para ${NAME}">${NAME}</button>`, "idle"));
+  // Uma versão nova espera a ilha ficar à toa, e é oferecida uma vez só.
+  if (offer) { const v = version; later = setTimeout(() => v === version && suggest(), 3000); }
+}
+function suggest() {
+  if (!offer || localStorage.getItem("versao-oferecida") === offer) return;
+  localStorage.setItem("versao-oferecida", offer);
+  setState("update", card(`${say(`A versão ${offer} está pronta.`)}<p class="note">Leva alguns segundos: eu fecho, atualizo e volto.</p><div class="acts"><button class="yes" type="button" data-do="update">Atualizar agora</button><button class="no" type="button" data-do="close">Depois</button></div>`, "done"));
+}
 // Volta ao repouso sozinha, a menos que a pessoa esteja lendo com o mouse em cima.
 const rest = (ms) => { const v = version; later = setTimeout(() => v === version && (island.matches(":hover") ? rest(1200) : idle()), ms); };
 const blocks = () => `<span class="blocks">${"<i></i>".repeat(Math.min(done, 6))}<i class="now"></i></span>`;
@@ -174,6 +183,7 @@ function ended(end) {
   setState("trouble", card(`${say(ENDINGS[end.kind] || ENDINGS.failed)}<p class="note">${esc(note)}</p><div class="acts">${again}${choose}</div>`, "trouble"));
 }
 on("ended", ended);
+on("update", (status) => { offer = status.kind === "ready" ? status.version : null; if (offer && island.dataset.state === "idle") idle(); });
 
 faces.addEventListener("submit", (e) => {
   e.preventDefault();
@@ -189,6 +199,7 @@ island.addEventListener("click", (e) => {
   else if (what === "close") { if (asking) invoke("answer", { yes: false }).catch(fail); asking = false; leave(); }
   else if (what === "again") invoke("ask", { text: last }).catch(fail);
   else if (what === "type") write();
+  else if (what === "update") invoke("install_update").catch((error) => setState("trouble", card(`${say("Não consegui atualizar.")}<p class="note">${esc(error)}</p>`, "trouble")));
   else if (what === "settings") { invoke("open_companion", { view: "settings" }).catch(fail); idle(); }
   else if (what === "book") { invoke("open_companion", { view: "diary" }).catch(fail); running ? thinking() : idle(); }
   else if (!e.target.closest("form") && island.dataset.kind === "pill" && island.dataset.state !== "typing" && !asking) write();

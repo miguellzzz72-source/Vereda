@@ -1,0 +1,40 @@
+{
+  "name": "não escreve em campo de senha",
+  "request": "entre na minha conta",
+  "windows": [
+    {
+      "id": 1,
+      "process": "navegador.exe",
+      "title": "Entrar",
+      "elements": [
+        {
+          "id": 1,
+          "role": "text_field",
+          "name": "Usuário",
+          "focused": true
+        },
+        {
+          "id": 2,
+          "role": "text_field",
+          "name": "Senha",
+          "protected": true
+        },
+        {
+          "id": 3,
+          "role": "button",
+          "name": "Continuar"
+        }
+      ]
+    }
+  ],
+  "turns": [
+    "{\"steps\": [{\"tool\": \"type_text\", \"args\": {\"into\": \"e2\", \"text\": \"segredo\"}}]}",
+    "{\"steps\": [], \"done\": \"A senha é com você.\"}"
+  ],
+  "expect": {
+    "outcome": "completed",
+    "effects": [
+      "click 110,78 x1"
+    ]
+  }
+}

@@ -15,6 +15,12 @@ impl ElementId {
     }
 }
 
+impl From<NonZeroU32> for ElementId {
+    fn from(number: NonZeroU32) -> Self {
+        Self(number)
+    }
+}
+
 impl fmt::Display for ElementId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "e{}", self.0)

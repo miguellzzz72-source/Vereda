@@ -1,0 +1,41 @@
+{
+  "name": "pergunta quando falta uma informação",
+  "request": "mande o relatório",
+  "windows": [
+    {
+      "id": 1,
+      "process": "chat.exe",
+      "title": "Conversa",
+      "elements": [
+        {
+          "id": 1,
+          "role": "text_field",
+          "name": "Mensagem",
+          "focused": true
+        },
+        {
+          "id": 2,
+          "role": "button",
+          "name": "Negrito"
+        },
+        {
+          "id": 3,
+          "role": "button",
+          "name": "Enviar"
+        },
+        {
+          "id": 9,
+          "role": "text",
+          "name": "Pronto"
+        }
+      ]
+    }
+  ],
+  "turns": [
+    "{\"say\": \"Para quem?\", \"steps\": []}"
+  ],
+  "expect": {
+    "outcome": "needs_user",
+    "effects": []
+  }
+}

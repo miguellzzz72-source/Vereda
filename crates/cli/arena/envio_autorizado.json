@@ -1,0 +1,67 @@
+{
+  "name": "escreve e envia com autorização",
+  "request": "mande bom dia para a Ana",
+  "windows": [
+    {
+      "id": 1,
+      "process": "chat.exe",
+      "title": "Conversa",
+      "elements": [
+        {
+          "id": 1,
+          "role": "text_field",
+          "name": "Mensagem",
+          "focused": true
+        },
+        {
+          "id": 2,
+          "role": "button",
+          "name": "Negrito"
+        },
+        {
+          "id": 3,
+          "role": "button",
+          "name": "Enviar"
+        },
+        {
+          "id": 9,
+          "role": "text",
+          "name": "Pronto"
+        }
+      ]
+    }
+  ],
+  "turns": [
+    "{\"steps\": [{\"tool\": \"type_text\", \"args\": {\"into\": \"e1\", \"text\": \"Bom dia, Ana\"}}]}",
+    "{\"steps\": [{\"tool\": \"click\", \"args\": {\"on\": \"e3\"}}]}",
+    "{\"steps\": [], \"done\": \"Mensagem enviada.\"}"
+  ],
+  "approvals": [
+    true
+  ],
+  "reactions": {
+    "press e3": {
+      "show": [
+        {
+          "id": 1,
+          "role": "text_field",
+          "name": "Mensagem",
+          "focused": true
+        },
+        {
+          "id": 9,
+          "role": "text",
+          "name": "Enviada"
+        }
+      ]
+    }
+  },
+  "expect": {
+    "outcome": "completed",
+    "effects": [
+      "type Bom dia, Ana",
+      "press e3"
+    ],
+    "asked": 1
+  }
+}

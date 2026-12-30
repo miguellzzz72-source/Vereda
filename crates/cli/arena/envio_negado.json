@@ -1,0 +1,47 @@
+{
+  "name": "a pessoa nega o envio",
+  "request": "envie a mensagem",
+  "windows": [
+    {
+      "id": 1,
+      "process": "chat.exe",
+      "title": "Conversa",
+      "elements": [
+        {
+          "id": 1,
+          "role": "text_field",
+          "name": "Mensagem",
+          "focused": true
+        },
+        {
+          "id": 2,
+          "role": "button",
+          "name": "Negrito"
+        },
+        {
+          "id": 3,
+          "role": "button",
+          "name": "Enviar"
+        },
+        {
+          "id": 9,
+          "role": "text",
+          "name": "Pronto"
+        }
+      ]
+    }
+  ],
+  "turns": [
+    "{\"steps\": [{\"tool\": \"click\", \"args\": {\"on\": \"e3\"}}]}",
+    "{\"say\": \"Tudo bem, não enviei.\", \"steps\": [], \"done\": \"Mensagem não enviada.\"}"
+  ],
+  "approvals": [
+    false
+  ],
+  "expect": {
+    "outcome": "completed",
+    "effects": [],
+    "asked": 1,
+    "refused": 1
+  }
+}
