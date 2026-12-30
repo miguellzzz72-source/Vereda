@@ -19,10 +19,10 @@ function setState(id, face, width) {
   if (width) el.style.width = `${width}px`;
   faces.append(el);
   fit(el);
-  el.animate([{ opacity: 0, translate: "0 6px" }, { opacity: 1, translate: "0 0" }], { duration: still ? 0 : 240, delay: still ? 0 : 70, fill: "backwards", easing: "ease-out" });
+  el.animate([{ opacity: 0, translate: "0 3px" }, { opacity: 1, translate: "0 0" }], { duration: still ? 0 : 160, delay: still ? 0 : 30, fill: "backwards", easing: "ease-out" });
   for (const gone of old) {
     gone.inert = true;
-    gone.animate([{ opacity: 1 }, { opacity: 0 }], { duration: still ? 0 : 100, fill: "forwards" }).onfinish = () => gone.remove();
+    gone.animate([{ opacity: getComputedStyle(gone).opacity }, { opacity: 0 }], { duration: still ? 0 : 100, fill: "forwards" }).onfinish = () => gone.remove();
   }
   return el;
 }
@@ -36,7 +36,7 @@ function fit(face = faces.lastElementChild) {
 // Enquanto a ilha muda de forma, o recorte da janela acompanha quadro a quadro.
 let following = 0;
 function follow() {
-  const until = performance.now() + (still ? 0 : 520), me = ++following;
+  const until = performance.now() + (still ? 0 : 320), me = ++following;
   const step = () => {
     if (me !== following) return;
     const r = island.getBoundingClientRect();

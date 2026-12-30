@@ -63,7 +63,7 @@ Nos ajustes também é possível escolher o Broto, o joão-de-barro ou uma image
 
 ## Movimento
 
-- Mudança de forma: 380 ms, com desaceleração. Troca de texto: 240 ms.
+- Mudança de forma: 260 ms, com desaceleração. Troca de texto: 160 ms.
 - Cursor: até 230 ms, em arco. O gesto espera o tempo definido pelo perfil de latência.
 - Mascote: 12 quadros por segundo.
 - Com "reduzir movimento" no sistema, tudo fica parado ou troca de imediato.

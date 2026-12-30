@@ -3,10 +3,10 @@ html, body { background: transparent; overflow: hidden; user-select: none; curso
 
 .island {
   position: absolute; top: 5px; left: 50%; translate: -50% 0; overflow: hidden; background: var(--island); color: #f5efe4;
-  transition: width 380ms var(--ease), height 380ms var(--ease), border-radius 300ms var(--ease);
+  transition: width 260ms var(--ease), height 260ms var(--ease), border-radius 220ms var(--ease);
 }
 .island[data-kind="pill"] { cursor: pointer; }
-.mascot { position: absolute; z-index: 1; left: 11px; top: 5px; width: 28px; height: 23px; transition: left 380ms var(--ease), top 380ms var(--ease); pointer-events: none; }
+.mascot { position: absolute; z-index: 1; left: 11px; top: 5px; width: 28px; height: 23px; transition: left 260ms var(--ease), top 260ms var(--ease); pointer-events: none; }
 .island[data-kind="card"] .mascot { left: 16px; top: 9px; }
 .face { position: absolute; inset: 0 auto auto 0; }
 .face.pill { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 15px 0 44px; white-space: nowrap; max-width: calc(100vw - 20px); }
@@ -27,7 +27,21 @@ input::placeholder { color: #c3bbaf; opacity: 1; }
 .book:hover { background: #393733; }
 .go { background: var(--clay-lit); color: #211913; }
 .go:hover { background: #e58d6f; }
-.go:active, .book:active { scale: .94; }
+@media (prefers-reduced-motion: no-preference) {
+  .island[data-state="idle"]:hover .mascot { animation: greet 320ms var(--ease); }
+  @keyframes greet {
+    35% { translate: 0 -2px; rotate: -4deg; }
+    75% { translate: 0 0; rotate: 2deg; }
+  }
+  .island button:not(.wake) { transition: background 140ms, scale 120ms var(--ease); }
+  .island button:not(.wake):active { scale: .94; }
+  .go span, .book span { transition: translate 150ms var(--ease); }
+  .go:hover span, .book:hover span { translate: 0 -1px; }
+  .face.card .say { animation: reveal 180ms 70ms var(--ease) backwards; }
+  @keyframes reveal {
+    from { opacity: 0; translate: 0 3px; }
+  }
+}
 .book span { display: flex; }
 .book span::before, .book span::after {
   content: ""; width: 6px; height: 10px; border: 1px solid currentColor;
