@@ -195,6 +195,7 @@ mod tests {
 
     impl Hidden {
         fn new() -> Self {
+            // SAFETY: a classe é do sistema, e os textos são constantes.
             let created = unsafe {
                 CreateWindowExW(
                     WINDOW_EX_STYLE(0),
@@ -219,12 +220,14 @@ mod tests {
         }
 
         fn read(&self, which: WINDOW_LONG_PTR_INDEX) -> u32 {
+            // SAFETY: a janela vive tanto quanto `self`.
             unsafe { GetWindowLongPtrW(self.0, which) as u32 }
         }
     }
 
     impl Drop for Hidden {
         fn drop(&mut self) {
+            // SAFETY: a janela foi criada por esta mesma thread.
             let _ = unsafe { DestroyWindow(self.0) };
         }
     }
@@ -238,8 +241,11 @@ mod tests {
 
             // É o que ela faz a cada vez que mostra a janela.
             let titled = (WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX).0 as isize;
-            unsafe { SetWindowLongPtrW(window.0, GWL_STYLE, titled) };
-            unsafe { SetWindowLongPtrW(window.0, GWL_EXSTYLE, WS_EX_APPWINDOW.0 as isize) };
+            // SAFETY: a janela é deste teste e está viva.
+            unsafe {
+                SetWindowLongPtrW(window.0, GWL_STYLE, titled);
+                SetWindowLongPtrW(window.0, GWL_EXSTYLE, WS_EX_APPWINDOW.0 as isize);
+            }
 
             let (style, extended) = (window.read(GWL_STYLE), window.read(GWL_EXSTYLE));
             assert_eq!(style & titled as u32, 0, "a moldura voltou");
@@ -260,12 +266,15 @@ mod tests {
             radius,
         };
         shape_layer(window.id(), &[part(10, 0), part(100, 20)]);
-        let inside = |x, y| unsafe {
-            let region = CreateRectRgn(0, 0, 0, 0);
-            GetWindowRgn(window.0, region);
-            let found = PtInRegion(region, x, y).as_bool();
-            let _ = DeleteObject(region.into());
-            found
+        let inside = |x, y| {
+            // SAFETY: a janela está viva, e a região criada aqui é apagada aqui.
+            unsafe {
+                let region = CreateRectRgn(0, 0, 0, 0);
+                GetWindowRgn(window.0, region);
+                let found = PtInRegion(region, x, y).as_bool();
+                let _ = DeleteObject(region.into());
+                found
+            }
         };
         assert!(inside(10, 10), "canto do retângulo");
         assert!(inside(120, 30), "meio da parte arredondada");
