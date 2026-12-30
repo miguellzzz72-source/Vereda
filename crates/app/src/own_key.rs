@@ -92,6 +92,7 @@ pub async fn use_own_key(
     let mut wanted = ProviderSettings {
         kind: Some(kind),
         model: Some(ModelId::new(model.trim()).map_err(|e| e.to_string())?),
+        effort: None,
         base_url: base_url.map_err(|e| e.to_string())?,
         api_key_ref: None,
     };
@@ -145,6 +146,7 @@ mod tests {
         ProviderSettings {
             kind: Some(kind),
             model: None,
+            effort: None,
             base_url: address.map(|text| ApiBaseUrl::parse(text).unwrap()),
             api_key_ref: saved.then(|| SecretId::new(PLACE).unwrap()),
         }

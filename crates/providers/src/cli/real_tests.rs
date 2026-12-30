@@ -11,7 +11,7 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use vereda_domain::ProviderKind;
 
-use super::{CliSettings, claude, codex, locate, opencode};
+use super::{CliSettings, claude, codex, grok, locate, opencode};
 use crate::warm::{Driver, WarmAdapter};
 use crate::{
     Message, ProviderAdapter, ProviderError, ProviderSpec, Screenshot, StopReason, Turn, TurnEvent,
@@ -129,16 +129,28 @@ fn provider(request: &Request) -> Reply {
             json!({"type": "message_stop"}),
         ])
     } else if request.path.contains("/responses") {
-        sse(&[
-            json!({"type": "response.created", "response": {"id": "r1"}}),
+        // Mais campos do que o Codex pede: o Grok recusa a resposta sem eles.
+        let response = |status: &str, output: Value| {
+            json!({"id": "r1", "object": "response", "created_at": 1, "model": "x",
+                "status": status, "output": output, "usage": {
+                    "input_tokens": 1, "output_tokens": 1, "total_tokens": 2,
+                    "input_tokens_details": {"cached_tokens": 0},
+                    "output_tokens_details": {"reasoning_tokens": 0}}})
+        };
+        let mut events = [
+            json!({"type": "response.created", "response": response("in_progress", json!([]))}),
             json!({"type": "response.output_item.added", "output_index": 0, "item":
-                {"type": "message", "id": "i1", "role": "assistant", "content": []}}),
+                {"type": "message", "id": "i1", "role": "assistant", "status": "in_progress",
+                "content": []}}),
             json!({"type": "response.output_text.delta", "item_id": "i1", "output_index": 0,
                 "content_index": 0, "delta": ANSWER}),
             json!({"type": "response.output_item.done", "output_index": 0, "item": item}),
-            json!({"type": "response.completed", "response": {"id": "r1", "output": [item],
-                "usage": {"input_tokens": 1, "output_tokens": 1, "total_tokens": 2}}}),
-        ])
+            json!({"type": "response.completed", "response": response("completed", json!([item]))}),
+        ];
+        for (number, event) in events.iter_mut().enumerate() {
+            event["sequence_number"] = number.into();
+        }
+        sse(&events)
     } else if request.path.contains("/chat/completions") {
         sse(&[
             json!({"id": "c", "object": "chat.completion.chunk", "choices":
@@ -152,10 +164,10 @@ fn provider(request: &Request) -> Reply {
     }
 }
 
-/// PNG de 8x8 que as CLIs aceitam decodificar.
+/// PNG de 32x32: o Grok descarta os menores que 512 pontos.
 fn picture() -> Screenshot {
     use base64::Engine;
-    let png = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGM4ISeHFTEMLQkAkL9BAbKfPiIAAAAASUVORK5CYII=";
+    let png = "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAKklEQVR42mM4URFAU8QwasGoBaMWjFowasGoBaMWjFowasGoBaMWDBULACS4QFtgtNWTAAAAAElFTkSuQmCC";
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(png)
         .unwrap();
@@ -214,7 +226,9 @@ async fn check<D: Driver>(driver: D, home: &Home, server: &Server) {
     assert_eq!(collect(&*adapter, second).await, expected);
     adapter.shutdown().await;
 
-    let posts = server.posts();
+    // O Grok pede um título para a conversa, à parte e sem nada do prompt do sistema.
+    let mut posts = server.posts();
+    posts.retain(|post| !post.body.to_string().contains("session_title"));
     assert_eq!(posts.len(), 2, "chamadas a mais ao modelo");
     for post in &posts {
         assert_eq!(offered_tools(&post.body), Vec::<Value>::new());
@@ -304,4 +318,45 @@ async fn opencode_de_verdade_nao_oferece_ferramentas() {
         "models": {"m1": {"name": "m1"}},
     }}));
     check(driver, &home, &server).await;
+}
+
+fn grok_driver(server: &Server, env: &[(&str, &str)]) -> grok::Grok {
+    let env = [("GROK_AUTH_PATH", "nada.json"), ("XAI_API_KEY", "falsa")]
+        .iter()
+        .chain(env)
+        .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+        .collect();
+    // Um modelo que a CLI sabe que enxerga: com outro, ela descarta a captura.
+    let model = "grok-4.6";
+    let mut driver = grok::Grok::new(settings(ProviderKind::Grok, &grok::PROGRAM, model, env));
+    driver.extra_config = format!(
+        "\n[model.\"{model}\"]\nmodel = \"{model}\"\nbase_url = \"{}/v1\"\napi_key = \"x\"\n",
+        server.url
+    );
+    driver
+}
+
+/// Com a casa privada do Vereda, que é o que impede a CLI de ler a do usuário.
+#[tokio::test]
+#[ignore = "precisa da Grok CLI instalada"]
+async fn grok_de_verdade_nao_oferece_ferramentas() {
+    let server = Server::start(provider).await;
+    check(grok_driver(&server, &[]), &Home::new(), &server).await;
+}
+
+#[tokio::test]
+#[ignore = "precisa da Grok CLI instalada"]
+async fn grok_de_verdade_com_habilidade_do_usuario_e_recusado() {
+    let server = Server::start(provider).await;
+    let home = Home::new();
+    let path = home.path();
+    let driver = grok_driver(&server, &[("USERPROFILE", &path), ("HOME", &path)]);
+    let adapter = WarmAdapter::new(driver, crate::Limits::default());
+    let turn = Turn::new("SISTEMA", vec![Message::user("oi")]);
+    let breach = crate::IsolationBreach::UserContext;
+    assert_eq!(
+        collect(&adapter, turn).await,
+        (String::new(), Err(ProviderError::Isolation(breach)))
+    );
+    adapter.shutdown().await;
 }

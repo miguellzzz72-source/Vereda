@@ -20,11 +20,13 @@ mod error;
 mod fake;
 mod fallback;
 mod limits;
+mod offer;
 mod readiness;
 mod registry;
 mod sse;
 mod status;
 mod stream;
+mod survey;
 mod turn;
 mod warm;
 
@@ -34,9 +36,11 @@ pub use error::{IsolationBreach, ProviderError, TimeoutPhase};
 pub use fake::{ScriptStep, ScriptedAdapter, ScriptedTurn};
 pub use fallback::FallbackAdapter;
 pub use limits::Limits;
+pub use offer::{ModelChoice, Moment, Offer, Usage};
 pub use readiness::ReadinessCache;
 pub use registry::{AdapterBuilder, ProviderRegistry, ProviderSpec};
 pub use stream::{TurnSink, TurnStream, turn_channel};
+pub use survey::{Account, SUBSCRIPTIONS, survey};
 pub use turn::{
     ImageFormat, Message, MessageRole, Screenshot, ScreenshotError, StopReason, Turn, TurnEvent,
 };

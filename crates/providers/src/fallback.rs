@@ -9,6 +9,7 @@ use vereda_domain::ProviderKind;
 use crate::active::ActiveTurn;
 use crate::adapter::ProviderAdapter;
 use crate::error::ProviderError;
+use crate::offer::Offer;
 use crate::stream::{TurnSink, TurnStream, turn_channel};
 use crate::turn::{StopReason, Turn, TurnEvent};
 
@@ -96,6 +97,10 @@ impl ProviderAdapter for FallbackAdapter {
     fn warm_up(&self, system: &str) {
         self.primary.warm_up(system);
         self.secondary.warm_up(system);
+    }
+
+    async fn offer(&self) -> Result<Offer, ProviderError> {
+        self.primary.offer().await
     }
 
     /// Pronto se um dos dois estiver; senão, vale o erro do principal.

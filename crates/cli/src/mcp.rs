@@ -5,9 +5,8 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use clap::Args;
-use vereda_config::{Config, Timings};
 use vereda_domain::TraceRecord;
-use vereda_mcp::{Server, http, link, stdio};
+use vereda_mcp::{Server, http, link, stdio, unhurried};
 use vereda_orchestrator::gate::ExecutionGate;
 use vereda_orchestrator::{
     ConsentPrompt, ConsentView, ExtractiveCompactor, Failure, Outcome, Session, SessionParts,
@@ -18,8 +17,6 @@ use vereda_providers::ProviderError;
 
 use crate::desktop;
 
-/// O outro agente pode levar o tempo que quiser entre um passo e outro.
-const PATIENCE: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 /// Uma senha mais curta daria para adivinhar.
 const SHORTEST_TOKEN: usize = 32;
 /// Uma pergunta mais alta que a tela esconderia os próprios botões.
@@ -104,25 +101,6 @@ impl StatusPublisher for Quiet {
     }
 }
 
-fn settings(config: &Config) -> SessionSettings {
-    let mut settings = SessionSettings::from(config);
-    // Limites que existem para conter um modelo solto. Aqui quem decide parar é o outro lado.
-    settings.limits.max_steps = None;
-    settings.limits.stall_turns = u8::MAX;
-    settings.timings = Timings {
-        model_timeout: PATIENCE,
-        slow_model_notice: PATIENCE,
-        ..settings.timings
-    };
-    settings
-}
-
-fn random_token() -> Result<String, String> {
-    let mut bytes = [0_u8; 32];
-    getrandom::fill(&mut bytes).map_err(|e| e.to_string())?;
-    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
-}
-
 fn token() -> Result<String, String> {
     match std::env::var(TOKEN) {
         Ok(token) if token.len() >= SHORTEST_TOKEN => Ok(token),
@@ -130,7 +108,7 @@ fn token() -> Result<String, String> {
             "{TOKEN} precisa de pelo menos {SHORTEST_TOKEN} caracteres"
         )),
         Err(_) => {
-            let token = random_token()?;
+            let token = http::random_token().map_err(|e| e.to_string())?;
             eprintln!("senha desta sessão: {token}");
             Ok(token)
         }
@@ -144,19 +122,20 @@ pub async fn serve(args: McpArgs) -> Result<bool, String> {
     let (authority, verifier) = consent_channel();
     let rules = RuleSet::builtin().map_err(|e| e.to_string())?;
     let (desk, remote) = link();
+    let remote = Arc::new(remote);
     let mut session = Session::new(
         SessionParts {
             platform,
-            provider: Arc::new(remote),
+            provider: Arc::clone(&remote) as _,
             gate: ExecutionGate::new(rules, verifier),
             consent: Arc::new(WindowConsent { authority }),
             status: Arc::new(Quiet),
             compactor: Arc::new(ExtractiveCompactor),
         },
-        settings(&config),
+        unhurried(SessionSettings::from(&config)),
     );
     let working = async {
-        loop {
+        while remote.knock().await.is_some() {
             let report = session
                 .run("Passos pedidos por outro programa, por MCP.")
                 .await;
@@ -165,6 +144,7 @@ pub async fn serve(args: McpArgs) -> Result<bool, String> {
                 Outcome::Failed(Failure::Provider(ProviderError::Closed)) => return,
                 Outcome::Failed(failure) => {
                     eprintln!("aviso: {failure}");
+                    remote.dismiss(&failure.to_string(), false);
                     // Sem isto, um defeito que se repete ocuparia o processador inteiro.
                     tokio::time::sleep(Duration::from_millis(500)).await;
                 }
@@ -172,7 +152,7 @@ pub async fn serve(args: McpArgs) -> Result<bool, String> {
             }
         }
     };
-    let server = Server::new(desk);
+    let server = Arc::new(Server::new(desk));
     let serving = async {
         match args.http {
             None => stdio::serve(server).await,
@@ -226,12 +206,5 @@ mod tests {
         let cut = shortened(&"é".repeat(LONGEST_DETAILS + 7));
         assert!(cut.contains("mais 7 caracteres"));
         assert!(cut.chars().count() < LONGEST_DETAILS + 80);
-    }
-
-    #[test]
-    fn a_senha_e_longa_e_nao_se_repete() {
-        let (a, b) = (random_token().unwrap(), random_token().unwrap());
-        assert_eq!(a.len(), 64);
-        assert_ne!(a, b);
     }
 }

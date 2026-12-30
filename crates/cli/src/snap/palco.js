@@ -9,10 +9,10 @@
   const question = new URLSearchParams(location.search), scene = question.get("cena"), theme = question.get("tema") || "light";
   const listeners = {}, START = 1767100000;
   const config = {
-    schema_version: 1, languages: ["pt-BR"], hotkeys: { talk: "alt+q", stop: "escape" }, provider: { kind: "claude_code" },
+    schema_version: 1, languages: ["pt-BR"], hotkeys: { talk: "alt+q", stop: "escape" }, provider: { kind: "claude_code", model: null, effort: "high", base_url: null, api_key_ref: null },
     privacy: { send_screenshots: false, send_ui_tree: true, block_password_managers: true, excluded_apps: [] }, limits: {},
     interface: { theme, hide_hud: false, close_to_tray: true }, latency: "balanced",
-    speech: { enabled: true, microphone: null, model_dir: null }, updates: { automatic: true },
+    speech: { enabled: true, microphone: null, model_dir: null }, updates: { automatic: true }, guests: { attend: true },
   };
   let clock = 0;
   const trace = (event, wait = 0) => ({ kind: "trace", record: { at_ms: (clock += wait), event } });
@@ -29,9 +29,13 @@
       ...gesture("type_text", "Corrigindo o horário", right, 390), trace({ type: "consent_answered", granted: true }, 2100), ...gesture("click", "Clicando em Enviar", changed, 110),
     ], ending: { kind: "completed", text: "Enviei para a Ana: “Chego às 15h30.”" } },
   ];
+  const efforts = ["low", "medium", "high", "xhigh", "max"], soon = (hours) => new Date(Date.now() + hours * 36e5).toISOString();
+  const claude = { plan: "pro", default_model: "Opus 5.6", models: [["opus", "Opus 5.6"], ["sonnet", "Sonnet 5.6"], ["haiku", "Haiku 5.5"]].map(([id, name]) => ({ id, name, efforts })), usage: [{ window_minutes: 300, used_percent: 39, resets_at: soon(2) }, { window_minutes: 10080, used_percent: 92, resets_at: soon(80) }] };
+  const codex = { plan: "plus", usage: [{ window_minutes: 300, used_percent: 97, resets_at: 1767110000 }] };
   const replies = {
     overview: () => ({ config: structuredClone(config), config_error: null, shortcut_problem: null, diary, running: false }),
-    providers: () => [["claude_code", null], ["codex", null], ["open_code", "a CLI não está instalada"], ["kiro", null]].map(([kind, problem]) => ({ kind, problem })),
+    providers: () => [["claude_code", null, claude], ["codex", null, codex], ["open_code", null, {}], ["kiro", null, {}], ["grok", "Falta entrar na conta: rode `grok login` no terminal."]].map(([kind, problem, offer]) => ({ kind, problem, offer: { plan: null, default_model: null, models: [], usage: [], ...offer } })),
+    links: () => ({ recipe: "{}", problem: null, programs: [["claude_code", "Claude Code", "on"], ["claude_desktop", "Claude, o app de conversa", "off"], ["codex", "Codex", "off"], ["open_code", "OpenCode", "elsewhere"], ["grok", "Grok", "not_installed"]].map(([program, name, state]) => ({ program, name, state, problem: null })) }),
     voice_state: () => ({ installed: true, installing: false, download: 488353808, microphones: ["Microfone USB"] }),
     update_state: () => ({ current: "0.1.0", status: { kind: "current" } }),
   };
@@ -40,13 +44,16 @@
     event: { listen: async (name, run) => { listeners[name] = run; } },
   };
   const fire = (name, payload) => listeners[name]?.({ payload });
-  const working = () => { fire("began", "responde a Ana"); fire("trace", { event: { type: "action_finished", delivery: "delivered" } }); fire("trace", { event: { type: "action_finished", delivery: "delivered" } }); };
+  const working = (guest = null) => { fire("began", { request: "responde a Ana", guest }); fire("trace", { event: { type: "action_finished", delivery: "delivered" } }); fire("trace", { event: { type: "action_finished", delivery: "delivered" } }); };
   const scenes = {
     escrever: () => fire("call", false),
     ouvindo: () => { fire("call", true); fire("voice", { kind: "partial", text: "responde a Ana que eu chego às" }); fire("voice", { kind: "level", value: 0.7 }); },
     agindo: () => { working(); fire("gesture", { label: "Digitando a resposta" }); },
     pergunta: () => { working(); fire("question", { action: "clicar em \"Enviar\"", app: "Mensagens", window: "Ana", details: "{\"on\":\"e14\"}", reasons: ["pode enviar algo a outra pessoa"] }); },
     chave: () => { document.querySelector("[data-own]").click(); document.getElementById("own").scrollIntoView({ block: "center" }); },
+    visita: () => { working("Claude Code"); },
+    conta: () => document.querySelector(".account").previousElementSibling.previousElementSibling.previousElementSibling.scrollIntoView(),
+    quem: () => document.querySelector("[data-recipe]").closest(".set").scrollIntoView({ block: "end" }),
     pronto: () => { working(); fire("ended", { kind: "completed", text: "Enviei para a Ana: “Chego às 15h30.”" }); },
   };
   addEventListener("load", () => setTimeout(() => scenes[scene]?.(), 300));

@@ -11,11 +11,13 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 use vereda_domain::{ProviderKind, SecretStore};
 
+use super::acp::{self, Piece, answer_to, breach, hello, prompt, request, stop_reason};
 use super::process::CliProcess;
 use super::workspace::Workspace;
 use super::{CliSettings, Dialogue, NAME, locate, prompt_text};
 use crate::adapter::ProviderAdapter;
 use crate::error::{IsolationBreach, ProviderError};
+use crate::offer::Offer;
 use crate::registry::ProviderSpec;
 use crate::stream::TurnSink;
 use crate::turn::{StopReason, Turn};
@@ -25,8 +27,6 @@ pub(crate) const PROGRAM: locate::Program = locate::Program {
     name: "kiro-cli",
     npm: &[],
 };
-/// O protocolo reserva este código para conta ausente.
-const AUTH_REQUIRED: i64 = -32_000;
 const INITIALIZE: u64 = 1;
 const NEW_SESSION: u64 = 2;
 
@@ -41,6 +41,7 @@ pub(crate) struct KiroSession {
     next_request: u64,
     system: String,
     dialogue: Dialogue,
+    offer: Offer,
 }
 
 #[async_trait]
@@ -84,26 +85,6 @@ fn arguments(model: Option<&str>) -> Vec<OsString> {
     args
 }
 
-fn request(id: u64, method: &str, params: &Value) -> Value {
-    json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params})
-}
-
-fn breach(kind: IsolationBreach) -> ProviderError {
-    ProviderError::Isolation(kind)
-}
-
-/// O resultado de um pedido nosso. `None` se a mensagem é outra coisa.
-fn answer_to(message: &Value, id: u64) -> Option<Result<&Value, ProviderError>> {
-    if message["id"] != id || message.get("method").is_some() {
-        return None;
-    }
-    Some(match message.get("error") {
-        Some(error) if error["code"] == AUTH_REQUIRED => Err(ProviderError::Auth),
-        Some(_) => Err(ProviderError::UNKNOWN),
-        None => Ok(&message["result"]),
-    })
-}
-
 /// Confere o anúncio das ferramentas. `None` se a mensagem é outra coisa.
 fn announced(message: &Value) -> Option<Result<(), ProviderError>> {
     if message["method"] != "_kiro.dev/commands/available" {
@@ -122,50 +103,16 @@ fn announced(message: &Value) -> Option<Result<(), ProviderError>> {
     Some(Ok(()))
 }
 
-/// Um pedaço de um turno.
-#[derive(Debug, PartialEq, Eq)]
-enum Piece {
-    Text(String),
-    Progress,
-    Nothing,
-}
-
-/// Lê uma mensagem que chega durante o turno. Qualquer sinal de que a CLI quer agir a
-/// derruba: ela não tem ferramentas, então não deveria acontecer.
+/// Como [`acp::read`], mais o que só esta CLI anuncia.
 fn read(message: &Value) -> Result<Piece, ProviderError> {
     if let Some(checked) = announced(message) {
         return checked.map(|()| Piece::Nothing);
     }
-    // Só a CLI faz pedidos com número e método: permissão, arquivo ou terminal.
-    if message.get("id").is_some() && message.get("method").is_some() {
-        return Err(breach(IsolationBreach::PermissionRequest));
-    }
-    if message["method"] != "session/update" {
-        return Ok(Piece::Nothing);
-    }
     let update = &message["params"]["update"];
-    Ok(match update["sessionUpdate"].as_str() {
-        Some("agent_message_chunk") => match update["content"]["text"].as_str() {
-            Some(text) => Piece::Text(text.to_owned()),
-            None => Piece::Progress,
-        },
-        Some("agent_thought_chunk") => Piece::Progress,
-        Some("tool_call" | "tool_call_update") => return Err(breach(IsolationBreach::Tools)),
-        Some("current_mode_update") if update["currentModeId"] != NAME => {
-            return Err(breach(IsolationBreach::Unconfirmed));
-        }
-        _ => Piece::Nothing,
-    })
-}
-
-fn stop_reason(result: &Value) -> StopReason {
-    match result["stopReason"].as_str() {
-        Some("end_turn") => StopReason::Complete,
-        Some("max_tokens") => StopReason::Truncated,
-        Some("refusal") => StopReason::Refused,
-        Some("cancelled") => StopReason::Cancelled,
-        _ => StopReason::Other,
+    if update["sessionUpdate"] == "current_mode_update" && update["currentModeId"] != NAME {
+        return Err(breach(IsolationBreach::Unconfirmed));
     }
+    acp::read(message)
 }
 
 impl KiroSession {
@@ -208,16 +155,8 @@ impl Driver for Kiro {
         workspace.write("work/.kiro/agents/vereda.json", &agent(system).to_string())?;
         let args = arguments(self.settings.model.as_deref());
         let mut process = CliProcess::spawn(&self.settings, "kiro-cli", workspace, &args, &[])?;
-        let hello = json!({
-            "protocolVersion": 1,
-            "clientCapabilities": {
-                "fs": {"readTextFile": false, "writeTextFile": false},
-                "terminal": false,
-            },
-            "clientInfo": {"name": NAME, "version": env!("CARGO_PKG_VERSION")},
-        });
         process
-            .send(&request(INITIALIZE, "initialize", &hello))
+            .send(&request(INITIALIZE, "initialize", &hello()))
             .await?;
         while answer_to(&process.receive().await?, INITIALIZE)
             .transpose()?
@@ -228,7 +167,7 @@ impl Driver for Kiro {
         process
             .send(&request(NEW_SESSION, "session/new", &place))
             .await?;
-        let (mut id, mut bare) = (None, false);
+        let (mut id, mut bare, mut offer) = (None, false, Offer::default());
         while id.is_none() || !bare {
             let message = process.receive().await?;
             if let Some(checked) = announced(&message) {
@@ -241,6 +180,7 @@ impl Driver for Kiro {
                 }
                 let opened = result["sessionId"].as_str().ok_or(ProviderError::UNKNOWN)?;
                 id = Some(opened.to_owned());
+                offer = acp::offer(result);
             }
         }
         Ok(KiroSession {
@@ -249,6 +189,7 @@ impl Driver for Kiro {
             next_request: NEW_SESSION + 1,
             system: system.to_owned(),
             dialogue: Dialogue::default(),
+            offer,
         })
     }
 
@@ -264,6 +205,10 @@ impl Driver for Kiro {
         Ok(())
     }
 
+    async fn offer(&self, session: &mut KiroSession) -> Result<Offer, ProviderError> {
+        Ok(session.offer.clone())
+    }
+
     async fn run(
         &self,
         session: &mut KiroSession,
@@ -272,17 +217,9 @@ impl Driver for Kiro {
         pace: &mut Pace,
     ) -> Result<StopReason, ProviderError> {
         let text = prompt_text(turn, session.dialogue.is_empty())?;
-        let mut prompt = vec![json!({"type": "text", "text": text})];
-        prompt.extend(turn.screenshots.iter().map(|shot| {
-            json!({"type": "image", "mimeType": shot.format().mime(), "data": shot.base64()})
-        }));
         let id = session.next_request;
         session.next_request += 1;
-        let message = request(
-            id,
-            "session/prompt",
-            &json!({"sessionId": session.id, "prompt": prompt}),
-        );
+        let message = request(id, "session/prompt", &prompt(&session.id, &text, turn));
         let played = match pace.wait(session.process.send(&message)).await {
             Ok(Ok(())) => session.follow(id, sink, pace).await,
             Ok(Err(error)) => Err(error.into()),
@@ -313,39 +250,12 @@ mod tests {
     }
 
     #[test]
-    fn so_o_texto_passa() {
-        let text = json!({"type": "text", "text": "oi"});
-        for (kind, expected) in [
-            ("agent_message_chunk", Piece::Text("oi".into())),
-            ("agent_thought_chunk", Piece::Progress),
-            ("available_commands_update", Piece::Nothing),
-        ] {
-            let message = update(json!({"sessionUpdate": kind, "content": text}));
-            assert_eq!(read(&message), Ok(expected));
-        }
-    }
-
-    #[test]
-    fn qualquer_tentativa_de_agir_derruba_a_sessao() {
-        let ask = |method: &str| json!({"jsonrpc": "2.0", "id": 9, "method": method});
-        for (message, kind) in [
-            (
-                update(json!({"sessionUpdate": "tool_call"})),
-                IsolationBreach::Tools,
-            ),
-            (
-                ask("session/request_permission"),
-                IsolationBreach::PermissionRequest,
-            ),
-            (ask("fs/read_text_file"), IsolationBreach::PermissionRequest),
-            (ask("terminal/create"), IsolationBreach::PermissionRequest),
-            (
-                update(json!({"sessionUpdate": "current_mode_update", "currentModeId": "x"})),
-                IsolationBreach::Unconfirmed,
-            ),
-        ] {
-            assert_eq!(read(&message), Err(breach(kind)), "{message}");
-        }
+    fn trocar_de_agente_derruba_a_sessao() {
+        let switched = json!({"sessionUpdate": "current_mode_update", "currentModeId": "x"});
+        assert_eq!(
+            read(&update(switched)),
+            Err(breach(IsolationBreach::Unconfirmed))
+        );
     }
 
     #[test]
@@ -367,22 +277,5 @@ mod tests {
             assert_eq!(announced(&say(params)), Some(expected.map_err(breach)));
         }
         assert_eq!(announced(&update(json!({}))), None);
-    }
-
-    #[test]
-    fn respostas_e_erros_se_reconhecem_pelo_numero_e_pelo_codigo() {
-        let ok = json!({"id": 3, "result": {"stopReason": "end_turn"}});
-        let result = answer_to(&ok, 3).unwrap().unwrap();
-        assert_eq!(stop_reason(result), StopReason::Complete);
-        assert_eq!(answer_to(&ok, 4), None);
-        let failed = |code: i64| json!({"id": 3, "error": {"code": code, "message": "?"}});
-        assert_eq!(
-            answer_to(&failed(-32_000), 3),
-            Some(Err(ProviderError::Auth))
-        );
-        assert_eq!(
-            answer_to(&failed(-32_603), 3),
-            Some(Err(ProviderError::UNKNOWN))
-        );
     }
 }

@@ -19,12 +19,22 @@ use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::{TokioIo, TokioTimer};
 use tokio::net::TcpListener;
 
+use crate::guest::Guest;
 use crate::protocol::Server;
 
-const PATH: &str = "/mcp";
+pub(crate) const PATH: &str = "/mcp";
+/// Quem pede, quando o mensageiro do Vereda está no meio do caminho.
+pub(crate) const GUEST: &str = "vereda-guest";
 const LARGEST: usize = 4 << 20;
 
 type Answer = Response<Full<Bytes>>;
+
+/// Uma senha nova, impossível de adivinhar.
+pub fn random_token() -> io::Result<String> {
+    let mut bytes = [0_u8; 32];
+    getrandom::fill(&mut bytes).map_err(io::Error::other)?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
 
 /// Um servidor pronto para atender.
 #[derive(Debug)]
@@ -45,8 +55,12 @@ impl Listener {
         format!("http://{}{PATH}", self.address)
     }
 
+    pub fn port(&self) -> u16 {
+        self.address.port()
+    }
+
     /// Atende até o futuro ser descartado.
-    pub async fn serve(self, server: Server, token: String) -> io::Result<()> {
+    pub async fn serve(self, server: Arc<Server>, token: String) -> io::Result<()> {
         let door = Arc::new(Door {
             server,
             token,
@@ -71,7 +85,7 @@ impl Listener {
 }
 
 struct Door {
-    server: Server,
+    server: Arc<Server>,
     token: String,
     port: u16,
 }
@@ -92,10 +106,12 @@ impl Door {
                 .insert(ALLOW, hyper::header::HeaderValue::from_static("POST"));
             return answer;
         }
+        let guest = request.headers().get(GUEST);
+        let guest = guest.and_then(|text| Some(Guest::from_header(text.to_str().ok()?)));
         let Ok(body) = Limited::new(request.into_body(), LARGEST).collect().await else {
             return empty(StatusCode::PAYLOAD_TOO_LARGE);
         };
-        match self.server.handle(&body.to_bytes()).await {
+        match self.server.handle(&body.to_bytes(), guest).await {
             Some(answer) => {
                 let mut response = Response::new(Full::new(Bytes::from(answer.to_string())));
                 let json = hyper::header::HeaderValue::from_static("application/json");
@@ -145,6 +161,13 @@ mod tests {
     use super::*;
     use crate::remote::link;
 
+    #[test]
+    fn a_senha_e_longa_e_nao_se_repete() {
+        let (a, b) = (random_token().unwrap(), random_token().unwrap());
+        assert_eq!(a.len(), 64);
+        assert_ne!(a, b);
+    }
+
     const PING: &str = r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
 
     async fn send(port: u16, method: &str, headers: &[(&str, &str)], body: &str) -> String {
@@ -165,7 +188,7 @@ mod tests {
         let listener = Listener::bind(0).await.unwrap();
         let port = listener.address.port();
         let (desk, _remote) = link();
-        tokio::spawn(listener.serve(Server::new(desk), "segredo".into()));
+        tokio::spawn(listener.serve(Arc::new(Server::new(desk)), "segredo".into()));
         let host = format!("127.0.0.1:{port}");
         let right = ("Authorization", "Bearer segredo");
         let ours = ("Host", host.as_str());

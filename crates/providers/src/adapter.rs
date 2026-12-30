@@ -4,6 +4,7 @@ use async_trait::async_trait;
 use vereda_domain::ProviderKind;
 
 use crate::error::ProviderError;
+use crate::offer::Offer;
 use crate::stream::TurnStream;
 use crate::turn::Turn;
 
@@ -23,6 +24,11 @@ pub trait ProviderAdapter: std::fmt::Debug + Send + Sync {
     /// Confere se a sessão está aberta e a conta é aceita, sem gastar cota do modelo.
     /// Chamadas simultâneas compartilham a mesma sondagem e o resultado fica em cache.
     async fn readiness(&self) -> Result<(), ProviderError>;
+
+    /// O que a conta oferece. Não gasta cota do modelo.
+    async fn offer(&self) -> Result<Offer, ProviderError> {
+        Ok(Offer::default())
+    }
 
     /// Envia um turno. Só um por vez: com outro em andamento, devolve
     /// [`ProviderError::Busy`]. As falhas do provedor chegam pelo fluxo.

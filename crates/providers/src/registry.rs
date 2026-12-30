@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use vereda_config::{ApiBaseUrl, ProviderSettings};
-use vereda_domain::{ModelId, ProviderKind, SecretId, SecretStore};
+use vereda_domain::{Effort, ModelId, ProviderKind, SecretId, SecretStore};
 
 use crate::adapter::ProviderAdapter;
 use crate::error::ProviderError;
@@ -19,6 +19,8 @@ pub struct ProviderSpec {
     /// Obrigatório nas APIs. Nas CLIs, sem valor vale o padrão da conta. No OpenCode o
     /// formato é `provedor/modelo`.
     pub model: Option<ModelId>,
+    /// Só para CLIs que deixam escolher. Sem valor, vale o padrão da conta.
+    pub effort: Option<Effort>,
     /// Só para APIs. Obrigatório em [`ProviderKind::OpenAiCompatible`].
     pub base_url: Option<ApiBaseUrl>,
     pub api_key: Option<SecretId>,
@@ -32,6 +34,7 @@ impl ProviderSpec {
         Self {
             kind,
             model: None,
+            effort: None,
             base_url: None,
             api_key: None,
             executable: None,
@@ -43,6 +46,7 @@ impl ProviderSpec {
     pub fn from_settings(settings: &ProviderSettings) -> Option<Self> {
         Some(Self {
             model: settings.model.clone(),
+            effort: settings.effort,
             base_url: settings.base_url.clone(),
             api_key: settings.api_key_ref.clone(),
             ..Self::new(settings.kind?)
@@ -73,6 +77,7 @@ impl ProviderRegistry {
         registry.register(ProviderKind::Codex, Arc::new(cli::codex::build));
         registry.register(ProviderKind::OpenCode, Arc::new(cli::opencode::build));
         registry.register(ProviderKind::Kiro, Arc::new(cli::kiro::build));
+        registry.register(ProviderKind::Grok, Arc::new(cli::grok::build));
         registry.register(ProviderKind::Anthropic, Arc::new(api::anthropic::build));
         registry.register(ProviderKind::OpenAiCompatible, Arc::new(api::openai::build));
         registry.register(ProviderKind::Gemini, Arc::new(api::gemini::build));

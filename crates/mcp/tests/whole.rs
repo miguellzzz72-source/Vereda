@@ -13,7 +13,7 @@ use vereda_domain::{
     Capability, ElementId, ElementState, Exclusions, Rect, Role, TraceRecord, UiNode, WindowId,
     WindowIdentity, WindowInfo,
 };
-use vereda_mcp::{Server, link};
+use vereda_mcp::{Guest, Remote, Server, link, unhurried};
 use vereda_orchestrator::gate::ExecutionGate;
 use vereda_orchestrator::{
     ConsentPrompt, ConsentView, ExtractiveCompactor, Session, SessionParts, SessionSettings,
@@ -77,6 +77,7 @@ fn desktop() -> FakeDesktop {
 
 struct World {
     server: Server,
+    remote: Arc<Remote>,
     desktop: FakeDesktop,
     asked: Arc<AtomicUsize>,
 }
@@ -86,10 +87,12 @@ fn world(agrees: bool) -> World {
     let (authority, verifier) = consent_channel();
     let asked = Arc::new(AtomicUsize::new(0));
     let (desk, remote) = link();
+    let remote = Arc::new(remote);
+    let provider = Arc::clone(&remote);
     let mut session = Session::new(
         SessionParts {
             platform: Arc::new(Shielded::new(desktop.clone(), Exclusions::default())),
-            provider: Arc::new(remote),
+            provider,
             gate: ExecutionGate::new(RuleSet::builtin().unwrap(), verifier),
             consent: Arc::new(Person {
                 authority,
@@ -99,14 +102,16 @@ fn world(agrees: bool) -> World {
             status: Arc::new(Quiet),
             compactor: Arc::new(ExtractiveCompactor),
         },
-        SessionSettings::from(&Config::default()),
+        unhurried(SessionSettings::from(&Config::default())),
     );
+    let door = Arc::clone(&remote);
     tokio::spawn(async move {
-        loop {
+        while door.knock().await.is_some() {
             session.run("de fora").await;
         }
     });
     World {
+        remote,
         server: Server::new(desk),
         desktop,
         asked,
@@ -115,12 +120,18 @@ fn world(agrees: bool) -> World {
 
 impl World {
     async fn call(&self, tool: &str, args: Value) -> Value {
+        self.call_as("a", tool, args).await
+    }
+
+    async fn call_as(&self, who: &str, tool: &str, args: Value) -> Value {
         let message = json!({
             "jsonrpc": "2.0", "id": 1, "method": "tools/call",
             "params": { "name": tool, "arguments": args },
         })
         .to_string();
-        let answer = self.server.handle(message.as_bytes());
+        let answer = self
+            .server
+            .handle(message.as_bytes(), Some(Guest::new(who, "teste")));
         let answer = tokio::time::timeout(Duration::from_secs(20), answer).await;
         answer.unwrap().unwrap()["result"].clone()
     }
@@ -168,4 +179,40 @@ async fn argumentos_errados_voltam_como_aviso_e_a_sessao_continua() {
     let seen = world.call("inspect", json!({})).await;
     assert!(text(&seen).contains("Negrito"), "{seen}");
     assert_eq!(world.presses(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn quem_ainda_nao_viu_a_tela_so_age_depois_de_ver() {
+    let world = world(false);
+    let blind = world.call("click", json!({"on": "e1"})).await;
+    assert!(text(&blind).contains("Negrito"), "{blind}");
+    assert_eq!(world.presses(), 0);
+    world.call("click", json!({"on": "e1"})).await;
+    assert_eq!(world.presses(), 1);
+
+    // Outra conversa não conhece a tela que esta viu.
+    world.call_as("b", "click", json!({"on": "e1"})).await;
+    assert_eq!(world.presses(), 1);
+    world.call_as("b", "click", json!({"on": "e1"})).await;
+    assert_eq!(world.presses(), 2);
+
+    // Nem quem volta depois de ir embora.
+    world.remote.leave();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    world.call_as("b", "click", json!({"on": "e1"})).await;
+    assert_eq!(world.presses(), 2);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn quem_foi_dispensado_ouve_o_motivo_uma_vez() {
+    let world = world(false);
+    world.call("inspect", json!({})).await;
+    assert!(!world.remote.is_busy());
+    world.remote.leave();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    world.remote.dismiss("a pessoa mandou parar", true);
+    let told = world.call("inspect", json!({})).await;
+    assert_eq!(text(&told), "a pessoa mandou parar");
+    let seen = world.call("inspect", json!({})).await;
+    assert!(text(&seen).contains("Negrito"), "{seen}");
 }

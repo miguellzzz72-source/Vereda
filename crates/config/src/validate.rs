@@ -50,6 +50,11 @@ impl Config {
             "só provedores por API usam chave",
         );
         require(
+            !api || self.provider.effort.is_none(),
+            "provider.effort",
+            "só assinaturas usam nível de esforço",
+        );
+        require(
             self.limits
                 .max_steps
                 .is_none_or(|n| (1..=MAX_STEPS).contains(&n)),

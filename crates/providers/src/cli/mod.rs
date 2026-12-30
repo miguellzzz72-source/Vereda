@@ -5,9 +5,11 @@
 //! necessário. O isolamento é pedido na linha de comando e conferido no que a CLI responde:
 //! sem confirmação, a sessão é derrubada.
 
+mod acp;
 pub(crate) mod claude;
 pub(crate) mod codex;
 mod codex_isolation;
+pub(crate) mod grok;
 pub(crate) mod kiro;
 pub(crate) mod locate;
 pub(crate) mod opencode;
@@ -19,6 +21,7 @@ mod workspace;
 use std::path::PathBuf;
 
 use serde_json::json;
+use vereda_domain::Effort;
 
 use crate::error::ProviderError;
 use crate::limits::Limits;
@@ -30,6 +33,7 @@ use crate::turn::{Message, MessageRole, Turn};
 pub(crate) struct CliSettings {
     pub(crate) executable: PathBuf,
     pub(crate) model: Option<String>,
+    pub(crate) effort: Option<Effort>,
     pub(crate) limits: Limits,
     /// Só os testes com as CLIs de verdade usam, para apontá-las para um servidor local.
     pub(crate) extra_env: Vec<(String, String)>,
@@ -44,6 +48,7 @@ impl CliSettings {
             executable: locate::find(program, spec.executable.as_deref())
                 .ok_or(ProviderError::NotInstalled(spec.kind))?,
             model: spec.model.clone().map(String::from),
+            effort: spec.effort,
             limits: spec.limits.clone(),
             extra_env: Vec::new(),
         })

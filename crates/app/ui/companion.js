@@ -2,7 +2,6 @@
 const root = $("companion");
 let recording = false, data = null, view = new URLSearchParams(location.search).get("janela") || "diary", chosenId = null, known = null, voice = null, update = null, problem = "";
 const nest = (level, pose = "idle") => `<canvas class="px oven" data-pose="${pose}" data-nest="${level}" role="img" aria-label="Ninho em construção"></canvas>`;
-const PROVIDERS = { claude_code: "Claude Code", codex: "Codex", open_code: "OpenCode", kiro: "Kiro" };
 // Serviços com chave própria. Os sem endereço usam o oficial, que o app já conhece.
 const SERVICES = {
   anthropic: { name: "Anthropic", kind: "anthropic" }, openai: { name: "OpenAI", kind: "open_ai_compatible", address: "https://api.openai.com/v1" },
@@ -41,14 +40,6 @@ const setRow = (name, about, control) => `<div class="set"><div><b>${name}</b><p
 const read = (path) => path.split(".").reduce((o, k) => o[k], data.config);
 const toggle = (name, path) => `<button class="switch" type="button" role="switch" aria-checked="${read(path)}" aria-label="${name}" data-toggle="${path}"></button>`;
 const choice = (path, options) => `<div class="seg">${Object.entries(options).map(([v, l]) => `<button type="button" aria-pressed="${read(path) === v}" data-set="${path}" data-value="${v}">${l}</button>`).join("")}</div>`;
-function providerRows() {
-  if (!known) return '<p class="set">Conferindo o que está instalado…</p>';
-  return known.filter((p) => PROVIDERS[p.kind]).map((p) => {
-    const mine = (data.config.provider.kind || "claude_code") === p.kind;
-    const act = mine ? '<span class="fixed">Em uso</span>' : `<button class="quiet" type="button" data-provider="${p.kind}" ${p.problem ? "disabled" : ""}>Usar este</button>`;
-    return setRow(PROVIDERS[p.kind], p.problem ? esc(p.problem) : "Instalado e com conta conectada.", act);
-  }).join("") + ownRow();
-}
 function ownRow() {
   const now = data.config.provider, using = serviceOf(now), problem = known.find((p) => !PROVIDERS[p.kind])?.problem;
   if (!keyForm) return setRow("Chave própria", using ? esc(problem || `${SERVICES[using].name}, modelo ${now.model}.`) : "Pague por uso, direto com o serviço. Ou use um modelo que roda neste computador.", `<button class="quiet" type="button" data-own="open">${using ? "Mudar" : "Usar uma chave"}</button>`);
@@ -99,6 +90,7 @@ function settings() {
     ${setRow("Capturas da tela", "Ajudam em desenho, jogos e páginas sem texto.", toggle("Capturas da tela", "privacy.send_screenshots"))}
     ${setRow("Gerenciadores de senha", "Ele não lê, não fotografa e não digita neles.", toggle("Bloquear gerenciadores de senha", "privacy.block_password_managers"))}
     <h2>Quem pensa</h2><p>Use a assinatura que você já tem, ou uma chave própria.</p>${providerRows()}
+    <h2>Quem pode usar</h2><p>Outros programas também podem usar o computador por aqui. Você acompanha no notch, e a pergunta antes de enviar, pagar ou apagar é sempre sua.</p>${guestRows()}
     <h2>Voz</h2><p>Você fala e ele escreve o pedido. O som é entendido aqui mesmo e não é guardado.</p>${voiceRows()}
     <h2>Jeito de agir</h2><p>Mais calma ajuda em computadores e programas lentos.</p>
     ${setRow("Ritmo", "Quanto esperar a tela assentar entre um gesto e outro.", choice("latency", { instant: "Instantâneo", balanced: "Equilibrado", careful: "Cuidadoso" }))}
@@ -140,7 +132,8 @@ async function open(next) {
   view = next; problem = ""; recording = false; await refresh(false);
   if (view === "diary") return;
   await Promise.all([
-    invoke("providers").then((found) => { known = found; }),
+    invoke("providers").then((found) => { known = found; paintView(true); }),
+    invoke("links").then((found) => { links = found; }),
     invoke("voice_state").then((found) => { voice = { ...found, progress: voice?.progress }; }),
     invoke("update_state").then((found) => { update = found; }),
   ]);
@@ -167,8 +160,10 @@ root.addEventListener("click", (e) => {
   else if (d.entry) { chosenId = Number(d.entry); open("diary").catch(fail); }
   else if (d.toggle) save((c) => { const keys = d.toggle.split("."), last = keys.pop(), o = keys.reduce((x, k) => x[k], c); o[last] = !o[last]; }).catch(fail);
   else if (d.set) save((c) => { const keys = d.set.split("."), last = keys.pop(); keys.reduce((x, k) => x[k], c)[last] = d.value; }).catch(fail);
-  else if (d.provider) save((c) => { c.provider = { kind: d.provider, model: null, base_url: null, api_key_ref: null }; }).catch(fail);
+  else if (d.provider) save((c) => { c.provider = { kind: d.provider, model: null, effort: null, base_url: null, api_key_ref: null }; }).catch(fail);
   else if (d.own) { const now = data.config.provider; keyForm = d.own === "open" ? { service: serviceOf(now) || "anthropic", model: (serviceOf(now) && now.model) || "", address: now.base_url || "", key: "", problem: "" } : null; paintView(true); }
+  else if (d.link) changeLink(d.link, !!d.on).catch(fail);
+  else if ("recipe" in d) copyRecipe(b).catch(fail);
   else if (d.voice) invoke(d.voice).then(async () => { voice = await invoke("voice_state"); paintView(true); }).catch((error) => { problem = String(error); paintView(true); });
   else if (d.update) invoke(d.update).catch((error) => { problem = String(error); paintView(true); });
   else if ("record" in d) { recording = !recording; paintView(true); }
@@ -194,6 +189,8 @@ root.addEventListener("input", (e) => { if (keyForm && e.target.form?.id === "ow
 root.addEventListener("change", (e) => {
   if (keyForm && e.target.name === "service") { keyForm.key = ""; keyForm.problem = ""; return paintView(true); }
   if (e.target.id === "mics") return save((c) => { c.speech.microphone = e.target.value || null; }).catch(fail);
+  if (e.target.id === "model") return pickModel(e.target.value).catch(fail);
+  if (e.target.id === "effort") return pickEffort(e.target.value).catch(fail);
   if (e.target.id !== "mascots") return;
   if (e.target.value !== "minha") return wear(e.target.value);
   e.target.value = chosen; $("file").value = ""; $("file").click();

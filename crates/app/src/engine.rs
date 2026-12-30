@@ -11,6 +11,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot;
 use vereda_config::{Config, ConfigStore};
 use vereda_domain::{ProviderKind, SecretStore, TraceRecord, WindowIdentity};
+use vereda_mcp::{Remote, link, unhurried};
 use vereda_orchestrator::gate::ExecutionGate;
 use vereda_orchestrator::{
     ExtractiveCompactor, Failure, Held, Outcome, RunHandle, Session, SessionParts, SessionSettings,
@@ -19,6 +20,7 @@ use vereda_platform::{DesktopPlatform, Shielded};
 use vereda_policy::{RuleSet, consent_channel};
 use vereda_providers::{ProviderAdapter, ProviderRegistry, ProviderSpec, ScriptedAdapter};
 
+use crate::guests::{self, Lobby};
 use crate::shown::Shown;
 use crate::stage::{IslandConsent, Publisher, Stage};
 
@@ -27,6 +29,8 @@ const DIARY_LIMIT: usize = 50;
 
 enum Order {
     Ask(String),
+    /// Outro programa, com este nome, pediu algo.
+    Visit(String),
     Reload,
 }
 
@@ -55,6 +59,15 @@ pub enum Note {
 pub struct Ending {
     pub kind: String,
     pub text: String,
+}
+
+impl Ending {
+    fn new(kind: &str, text: &str) -> Self {
+        Self {
+            kind: kind.to_owned(),
+            text: text.to_owned(),
+        }
+    }
 }
 
 impl From<&Outcome> for Ending {
@@ -93,6 +106,11 @@ pub struct Shared {
     pub running: AtomicBool,
     /// Por que o atalho de chamar não funciona, se for o caso.
     pub shortcut_problem: Mutex<Option<String>>,
+    /// O outro programa que está usando o computador agora, se for o caso.
+    pub guest: Mutex<Option<String>>,
+    /// Por que outros programas não conseguem chegar aqui, se for o caso.
+    pub guest_problem: Mutex<Option<String>>,
+    remote: Arc<Remote>,
     handle: Mutex<Option<RunHandle>>,
     front: Mutex<Option<WindowIdentity>>,
     platform: Mutex<Option<Arc<dyn DesktopPlatform>>>,
@@ -149,6 +167,7 @@ impl Engine {
             Ok(loaded) => (loaded.config, None),
             Err(error) => (Config::default(), Some(error.to_string())),
         };
+        let (desk, remote) = link();
         let shared = Arc::new(Shared {
             app,
             store,
@@ -158,6 +177,9 @@ impl Engine {
             diary: Mutex::default(),
             running: AtomicBool::new(false),
             shortcut_problem: Mutex::default(),
+            guest: Mutex::default(),
+            guest_problem: Mutex::default(),
+            remote: Arc::new(remote),
             handle: Mutex::default(),
             front: Mutex::default(),
             platform: Mutex::default(),
@@ -171,7 +193,7 @@ impl Engine {
                 .enable_all()
                 .build();
             match runtime {
-                Ok(runtime) => runtime.block_on(work(worker, inbox)),
+                Ok(runtime) => runtime.block_on(work(worker, inbox, Lobby::new(desk))),
                 Err(error) => eprintln!("o motor não iniciou: {error}"),
             }
         });
@@ -181,7 +203,10 @@ impl Engine {
     /// Um pedido novo, ou uma correção se já há algo em andamento.
     pub fn ask(&self, text: String) -> Result<(), String> {
         let handle = lock(&self.shared.handle).clone();
-        if self.shared.running.load(Ordering::SeqCst)
+        if lock(&self.shared.guest).is_some() && !self.shared.remote.is_busy() {
+            // O outro programa está só pensando: a vez é da pessoa.
+            self.shared.remote.leave();
+        } else if self.shared.running.load(Ordering::SeqCst)
             && let Some(handle) = handle
             && handle.correct(&text).is_ok()
         {
@@ -242,10 +267,8 @@ pub fn provider(config: &Config) -> Result<Arc<dyn ProviderAdapter>, String> {
         let script = ScriptedAdapter::from_json(ProviderKind::ClaudeCode, &text);
         return Ok(Arc::new(script.map_err(|e| e.to_string())?));
     }
-    let mut spec = ProviderSpec::new(config.provider.kind.unwrap_or(ProviderKind::ClaudeCode));
-    spec.model = config.provider.model.clone();
-    spec.base_url = config.provider.base_url.clone();
-    spec.api_key = config.provider.api_key_ref.clone();
+    let spec = ProviderSpec::from_settings(&config.provider)
+        .unwrap_or_else(|| ProviderSpec::new(ProviderKind::ClaudeCode));
     ProviderRegistry::standard(secrets())
         .build(&spec)
         .map_err(|e| e.to_string())
@@ -256,28 +279,69 @@ struct Live {
     provider: Arc<dyn ProviderAdapter>,
 }
 
-fn assemble(shared: &Arc<Shared>) -> Result<Live, String> {
-    let config = lock(&shared.config).clone();
-    let provider = provider(&config)?;
-    let shielded = desktop(&config)?;
+/// Uma sessão que a pessoa acompanha na tela, seja quem for que decida os passos.
+fn session(
+    shared: &Arc<Shared>,
+    platform: &Arc<dyn DesktopPlatform>,
+    provider: Arc<dyn ProviderAdapter>,
+    settings: SessionSettings,
+) -> Result<Session, String> {
     let stage = Arc::new(Stage::new(Arc::clone(shared)));
-    let glide = config.latency.timings().cursor_glide;
+    let glide = settings.timings.cursor_glide;
     let (authority, verifier) = consent_channel();
-    let session = Session::new(
+    Ok(Session::new(
         SessionParts {
-            platform: Arc::new(Shown::new(Arc::clone(&shielded), stage, glide)),
-            provider: Arc::clone(&provider),
+            platform: Arc::new(Shown::new(Arc::clone(platform), stage, glide)),
+            provider,
             gate: ExecutionGate::new(RuleSet::builtin().map_err(|e| e.to_string())?, verifier),
             consent: Arc::new(IslandConsent::new(authority, Arc::clone(shared))),
             status: Arc::new(Publisher(Arc::clone(shared))),
             compactor: Arc::new(ExtractiveCompactor),
         },
-        SessionSettings::from(&config),
-    );
-    session.warm_up();
-    *lock(&shared.handle) = Some(session.handle());
-    *lock(&shared.platform) = Some(Arc::clone(&shielded));
-    Ok(Live { session, provider })
+        settings,
+    ))
+}
+
+/// Quem cumpre os pedidos da pessoa e quem cumpre os de outros programas. Uma conta com
+/// problema não impede as visitas, que não usam nenhuma.
+struct Crew {
+    own: Result<Live, String>,
+    visits: Result<Session, String>,
+}
+
+impl Crew {
+    fn assemble(shared: &Arc<Shared>) -> Self {
+        let config = lock(&shared.config).clone();
+        let platform = match desktop(&config) {
+            Ok(platform) => platform,
+            Err(error) => {
+                return Self {
+                    own: Err(error.clone()),
+                    visits: Err(error),
+                };
+            }
+        };
+        *lock(&shared.platform) = Some(Arc::clone(&platform));
+        let settings = SessionSettings::from(&config);
+        let own = provider(&config).and_then(|provider| {
+            let session = session(shared, &platform, Arc::clone(&provider), settings.clone())?;
+            session.warm_up();
+            Ok(Live { session, provider })
+        });
+        let remote = Arc::clone(&shared.remote);
+        let crew = Self {
+            own,
+            visits: session(shared, &platform, remote, unhurried(settings)),
+        };
+        crew.hand_over(shared);
+        crew
+    }
+
+    /// Fora de uma visita, quem a pessoa dirige é a sessão dela.
+    fn hand_over(&self, shared: &Shared) {
+        let handle = self.own.as_ref().ok().map(|live| live.session.handle());
+        *lock(&shared.handle) = handle;
+    }
 }
 
 /// Lembra a última janela que não é do app: é nela que o pedido vai agir.
@@ -294,41 +358,72 @@ async fn watch_front(shared: Arc<Shared>) {
     }
 }
 
-async fn work(shared: Arc<Shared>, mut inbox: UnboundedReceiver<Order>) {
-    let mut live = assemble(&shared);
+async fn work(shared: Arc<Shared>, mut inbox: UnboundedReceiver<Order>, mut lobby: Lobby) {
+    let mut crew = Crew::assemble(&shared);
+    lobby.follow(&shared).await;
     tokio::spawn(watch_front(Arc::clone(&shared)));
-    while let Some(order) = inbox.recv().await {
+    loop {
+        let order = tokio::select! {
+            biased;
+            order = inbox.recv() => match order {
+                Some(order) => order,
+                None => return,
+            },
+            Some(guest) = shared.remote.knock() => Order::Visit(guest.name().to_owned()),
+        };
         match order {
             Order::Reload => {
                 *lock(&shared.handle) = None;
-                if let Ok(old) = live {
+                if let Ok(old) = crew.own {
                     drop(old.session);
                     old.provider.shutdown().await;
                 }
-                live = assemble(&shared);
+                crew = Crew::assemble(&shared);
+                lobby.follow(&shared).await;
             }
             Order::Ask(text) => {
-                begin(&shared, &text);
-                let ending = match &mut live {
-                    Ok(live) => cumprir(&shared, live, &text).await,
-                    Err(error) => Ending {
-                        kind: "failed".into(),
-                        text: error.clone(),
+                begin(&shared, &text, None);
+                let ending = match &mut crew.own {
+                    Ok(live) => tokio::select! {
+                        ending = cumprir(&shared, live, &text) => ending,
+                        never = shared.remote.turn_away(guests::BUSY) => match never {},
                     },
+                    Err(error) => Ending::new("failed", error),
                 };
-                if let Some(entry) = lock(&shared.diary).last_mut() {
-                    entry.ending = Some(ending.clone());
+                end(&shared, ending);
+                if crew.own.is_err() {
+                    crew = Crew::assemble(&shared);
                 }
-                let _ = shared.app.emit("ended", ending);
-                if live.is_err() {
-                    live = assemble(&shared);
-                }
+            }
+            Order::Visit(name) => {
+                begin(&shared, &format!("Pedidos de {name}"), Some(&name));
+                let ending = match &mut crew.visits {
+                    Ok(session) => receive(&shared, session, name).await,
+                    Err(error) => Ending::new("left", error),
+                };
+                // Sem isto, um defeito que se repete ocuparia o processador inteiro.
+                shared.remote.dismiss(&ending.text, false);
+                crew.hand_over(&shared);
+                end(&shared, ending);
             }
         }
     }
 }
 
-fn begin(shared: &Shared, text: &str) {
+fn end(shared: &Shared, ending: Ending) {
+    if let Some(entry) = lock(&shared.diary).last_mut() {
+        entry.ending = Some(ending.clone());
+    }
+    let _ = shared.app.emit("ended", ending);
+}
+
+#[derive(Clone, Serialize)]
+struct Began<'a> {
+    request: &'a str,
+    guest: Option<&'a str>,
+}
+
+fn begin(shared: &Shared, text: &str, guest: Option<&str>) {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
     let mut diary = lock(&shared.diary);
     let id = diary.last().map_or(1, |e| e.id + 1);
@@ -342,16 +437,43 @@ fn begin(shared: &Shared, text: &str) {
         notes: Vec::new(),
         ending: None,
     });
-    let _ = shared.app.emit("began", text);
+    let _ = shared.app.emit(
+        "began",
+        Began {
+            request: text,
+            guest,
+        },
+    );
 }
 
-async fn cumprir(shared: &Arc<Shared>, live: &mut Live, text: &str) -> Ending {
-    shared.give_back();
-    tokio::time::sleep(Duration::from_millis(120)).await;
+/// Uma execução, com a tecla de parar valendo.
+async fn perform(shared: &Shared, session: &mut Session, text: &str) -> Outcome {
     shared.running.store(true, Ordering::SeqCst);
     crate::keys::arm_stop(&shared.app, true);
-    let report = live.session.run(text).await;
+    let report = session.run(text).await;
     crate::keys::arm_stop(&shared.app, false);
     shared.running.store(false, Ordering::SeqCst);
-    Ending::from(&report.outcome)
+    report.outcome
+}
+
+async fn cumprir(shared: &Shared, live: &mut Live, text: &str) -> Ending {
+    shared.give_back();
+    tokio::time::sleep(Duration::from_millis(120)).await;
+    Ending::from(&perform(shared, &mut live.session, text).await)
+}
+
+/// Deixa outro programa usar o computador até ele ficar quieto ou a pessoa parar.
+async fn receive(shared: &Shared, session: &mut Session, name: String) -> Ending {
+    *lock(&shared.handle) = Some(session.handle());
+    *lock(&shared.guest) = Some(name);
+    let outcome = perform(shared, session, guests::REQUEST).await;
+    *lock(&shared.guest) = None;
+    match outcome {
+        Outcome::Cancelled => {
+            shared.remote.dismiss(guests::STOPPED, true);
+            Ending::new("cancelled", "")
+        }
+        Outcome::Failed(failure) => Ending::new("left", &failure.to_string()),
+        _ => Ending::new("left", ""),
+    }
 }

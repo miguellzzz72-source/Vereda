@@ -15,6 +15,7 @@ use super::workspace::Workspace;
 use super::{CliSettings, Dialogue, NAME, locate, prompt_text};
 use crate::adapter::ProviderAdapter;
 use crate::error::{IsolationBreach, ProviderError};
+use crate::offer::{ModelChoice, Moment, Offer, Usage, efforts, percent};
 use crate::registry::ProviderSpec;
 use crate::status;
 use crate::stream::TurnSink;
@@ -48,6 +49,7 @@ pub(crate) struct CodexSession {
     last_id: u64,
     /// Só os nomes dos servidores MCP; o resto da configuração é descartado.
     user_config: Value,
+    plan: Option<String>,
     thread: Option<Thread>,
 }
 
@@ -90,6 +92,34 @@ impl CodexSession {
 fn response(message: &Value) -> Result<Value, ProviderError> {
     // O protocolo só dá um texto livre nas falhas de pedido.
     message.get("result").cloned().ok_or(ProviderError::UNKNOWN)
+}
+
+/// Os modelos à mostra na conta. Os que o catálogo da CLI não tem seriam recusados.
+fn models(list: &Value, catalog: &Catalog) -> Vec<ModelChoice> {
+    let all = list["data"].as_array().into_iter().flatten();
+    all.filter(|model| model["hidden"] != true)
+        .filter_map(|model| {
+            let id = model["id"].as_str().filter(|id| catalog.contains(id))?;
+            let levels = efforts(&model["supportedReasoningEfforts"], |level| {
+                level["reasoningEffort"].as_str()
+            });
+            ModelChoice::new(id, &model["displayName"], levels)
+        })
+        .collect()
+}
+
+fn usage(limits: &Value) -> Vec<Usage> {
+    ["primary", "secondary"]
+        .into_iter()
+        .filter_map(|name| {
+            let limit = &limits["rateLimits"][name];
+            Some(Usage {
+                window_minutes: u32::try_from(limit["windowDurationMins"].as_u64()?).ok()?,
+                used_percent: percent(&limit["usedPercent"])?,
+                resets_at: limit["resetsAt"].as_i64().map(Moment::Unix),
+            })
+        })
+        .collect()
 }
 
 /// Falha de um turno, só pelo campo `codexErrorInfo`.
@@ -210,7 +240,10 @@ impl Codex {
         let input: Value = images
             .chain([json!({"type": "text", "text": text})])
             .collect();
-        let params = json!({"threadId": thread.id, "input": input, "environments": []});
+        let mut params = json!({"threadId": thread.id, "input": input, "environments": []});
+        if let Some(effort) = self.settings.effort {
+            params["effort"] = effort.as_str().into();
+        }
         let id = pace.wait(session.request("turn/start", params)).await??;
         loop {
             let message = pace.wait(session.process.receive()).await??;
@@ -304,6 +337,7 @@ impl Driver for Codex {
             process,
             last_id: 0,
             user_config: Value::Null,
+            plan: None,
             thread: None,
         };
         let client = json!({
@@ -319,6 +353,7 @@ impl Driver for Codex {
         if account["account"].is_null() && account["requiresOpenaiAuth"] != false {
             return Err(ProviderError::Auth);
         }
+        session.plan = account["account"]["planType"].as_str().map(String::from);
         let mut reply = session
             .call("config/read", json!({"includeLayers": false}))
             .await?;
@@ -337,6 +372,22 @@ impl Driver for Codex {
     /// O aperto de mão já mostrou que há uma conta; se ela é aceita, só um turno diz.
     async fn probe(&self, _session: &mut CodexSession) -> Result<(), ProviderError> {
         Ok(())
+    }
+
+    async fn offer(&self, session: &mut CodexSession) -> Result<Offer, ProviderError> {
+        let list = session.call("model/list", json!({})).await?;
+        // Uma conta por chave de API não tem limites a informar.
+        let limits = session.call("account/rateLimits/read", json!({})).await;
+        let all = list["data"].as_array().into_iter().flatten();
+        let default = all.clone().find(|model| model["isDefault"] == true);
+        Ok(Offer {
+            plan: session.plan.clone(),
+            default_model: default
+                .and_then(|model| model["displayName"].as_str())
+                .map(String::from),
+            models: models(&list, self.catalog().await?),
+            usage: limits.map(|limits| usage(&limits)).unwrap_or_default(),
+        })
     }
 
     async fn run(

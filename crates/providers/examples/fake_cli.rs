@@ -54,6 +54,12 @@ fn play(dir: &Path, launch: usize, step: &Value) -> io::Result<Option<ExitCode>>
         for _ in 0..size / 65_536 {
             print(&block)?;
         }
+    } else if let Some(name) = step["write"].as_str() {
+        // Arquivo que a CLI deixa numa pasta dada por variável de ambiente.
+        let base = std::env::var_os(step["under"].as_str().unwrap_or_default());
+        let path = PathBuf::from(base.unwrap_or_default()).join(name);
+        std::fs::create_dir_all(path.parent().unwrap_or(dir))?;
+        std::fs::write(path, step["text"].as_str().unwrap_or_default())?;
     } else if let Some(millis) = step["sleep"].as_u64() {
         std::thread::sleep(Duration::from_millis(millis));
     } else if let Some(code) = step["exit"].as_u64() {

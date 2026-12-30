@@ -5,9 +5,9 @@ use std::sync::atomic::Ordering;
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 use vereda_config::Config;
-use vereda_domain::ProviderKind;
+use vereda_providers::{Account, ProviderRegistry, ProviderSpec, SUBSCRIPTIONS, survey};
 
-use crate::engine::{Engine, Entry, lock, provider};
+use crate::engine::{Engine, Entry, lock, secrets};
 use crate::{keys, own_key, updates, voice, windows};
 
 const MAX_REQUEST: usize = 8_000;
@@ -122,51 +122,25 @@ pub fn apply(app: &AppHandle, engine: &Engine, config: Config) -> Result<(), Str
     let same_engine = before.provider == config.provider
         && before.privacy == config.privacy
         && before.latency == config.latency
-        && before.limits == config.limits;
+        && before.limits == config.limits
+        && before.guests == config.guests;
     if !same_engine {
         engine.reload();
     }
     own_key::forget_unused(&before.provider, &config.provider)
 }
 
-#[derive(Serialize)]
-pub struct Availability {
-    kind: ProviderKind,
-    problem: Option<String>,
-}
-
-/// Confere as CLIs instaladas e o serviço com chave própria em uso, sem gastar cota do
-/// modelo.
+/// Confere as assinaturas instaladas e o serviço com chave própria em uso, sem gastar cota
+/// do modelo.
 #[tauri::command]
-pub async fn providers(engine: State<'_, Engine>) -> Result<Vec<Availability>, String> {
-    let config = lock(&engine.shared.config).clone();
-    let mut found = Vec::new();
-    let own_key = config.provider.kind.filter(|kind| kind.uses_api_key());
-    let installed = [
-        ProviderKind::ClaudeCode,
-        ProviderKind::Codex,
-        ProviderKind::OpenCode,
-        ProviderKind::Kiro,
-    ];
-    for kind in installed.into_iter().chain(own_key) {
-        let mut config = config.clone();
-        if config.provider.kind != Some(kind) {
-            config.provider = vereda_config::ProviderSettings {
-                kind: Some(kind),
-                ..Default::default()
-            };
-        }
-        let problem = match provider(&config) {
-            Ok(adapter) => {
-                let ready = adapter.readiness().await;
-                adapter.shutdown().await;
-                ready.err().map(|e| e.to_string())
-            }
-            Err(error) => Some(error),
-        };
-        found.push(Availability { kind, problem });
-    }
-    Ok(found)
+pub async fn providers(engine: State<'_, Engine>) -> Result<Vec<Account>, String> {
+    let current = ProviderSpec::from_settings(&lock(&engine.shared.config).provider);
+    let own_key = current.filter(|spec| spec.kind.uses_api_key());
+    // As assinaturas são conferidas sem o modelo escolhido: um que saiu do ar não pode
+    // esconder os outros.
+    let all = SUBSCRIPTIONS.map(ProviderSpec::new);
+    let specs: Vec<ProviderSpec> = all.into_iter().chain(own_key).collect();
+    Ok(survey(&ProviderRegistry::standard(secrets()), &specs).await)
 }
 
 /// Abre o microfone. Só a ilha, que mostra que está ouvindo, pode pedir.

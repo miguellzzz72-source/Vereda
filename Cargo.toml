@@ -20,6 +20,7 @@ proptest = "1"
 vereda-domain = { path = "crates/domain" }
 vereda-chess = { path = "crates/chess" }
 vereda-config = { path = "crates/config" }
+vereda-connect = { path = "crates/connect" }
 vereda-platform = { path = "crates/platform" }
 vereda-policy = { path = "crates/policy" }
 vereda-stream = { path = "crates/stream" }

@@ -21,7 +21,6 @@ vereda-providers.workspace = true
 vereda-orchestrator.workspace = true
 vereda-voice.workspace = true
 async-trait = "0.1"
-getrandom = "0.4"
 clap = { version = "4", features = ["derive"] }
 reqwest = { version = "0.13", default-features = false, features = ["http2", "native-tls", "system-proxy"] }
 serde.workspace = true

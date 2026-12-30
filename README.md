@@ -2,8 +2,8 @@
 
 Um assistente que usa o computador por você. Você pede por escrito ou por voz; ele lê a
 tela, move o mouse, digita, mostra cada gesto e pergunta antes de enviar, pagar, publicar ou
-apagar. Feito em Rust, com a sua assinatura do Claude, do ChatGPT, do OpenCode ou do Kiro,
-ou com uma chave de API sua.
+apagar. Feito em Rust, com a sua assinatura do Claude, do ChatGPT, do OpenCode, do Kiro ou
+do Grok, ou com uma chave de API sua.
 
 ![A ilha fazendo uma tarefa](docs/imagens/notch-agindo.png)
 
@@ -42,16 +42,38 @@ Na primeira abertura, escolha quem pensa por ele. Depois:
 | Claude Code, Codex | sua assinatura, pela CLI já logada | usados de verdade |
 | OpenCode | idem | conexão conferida |
 | Kiro | idem | conexão conferida; nenhum pedido real feito ainda |
+| Grok (e a conta do Cursor, que hoje entra por ele) | idem | ferramentas desligadas e conferidas na CLI real; nenhum pedido real feito ainda |
 | Anthropic, OpenAI, Gemini, xAI, OpenRouter, modelo local | sua chave, em Ajustes | testados contra respostas gravadas; nenhuma chave real usada ainda |
-| Grok, Cursor, Antigravity, Pi, Freebuff | — | reconhecidos, mas não usados |
+| Antigravity, Pi, Freebuff | — | reconhecidos, mas não usados |
+
+Em Ajustes aparecem o plano, quanto do limite já foi (Claude Code e Codex), os modelos da conta
+e, nos que deixam escolher, o nível de esforço. Nada disso gasta cota.
 
 Os da última linha ficam de fora de propósito. O modelo aqui só pode **sugerir** passos; quem
-age é o Vereda, que confere e pergunta. Essas CLIs têm ferramentas próprias, e não há como
-confirmar que ficaram desligadas: uma delas poderia agir no computador por fora das
-perguntas. `vereda providers --discover` mostra o que há na sua máquina.
+age é o Vereda, que confere e pergunta. Essas CLIs têm ferramentas próprias, e ainda não
+confirmo que ficaram desligadas: uma delas poderia agir no computador por fora das perguntas.
+`vereda providers --discover` mostra o que há na sua máquina.
 
 A chave é conferida com o serviço antes de ser salva e fica no Gerenciador de Credenciais do
 Windows, nunca num arquivo. Ela também nunca é reaproveitada num endereço diferente.
+
+## Quem pode usar
+
+O Claude Code, o app Claude, o Codex, o OpenCode e o Grok também podem usar o computador através
+do Vereda. Em Ajustes, clique em **Conectar** e peça lá, por exemplo, "use o vereda para abrir o
+Bloco de Notas". Para o OpenBot, o Grok Bot e outros, copie a configuração e cole onde o programa
+pede um servidor MCP.
+
+![O notch mostrando que o Claude Code está no comando](docs/imagens/notch-visita.png)
+
+- Quem age é o app aberto: você vê o cursor e cada gesto, e **Esc** para tudo. Se o app estiver
+  fechado, ele abre no primeiro passo.
+- As perguntas aparecem para **você**. Quem pediu não vê nem responde.
+- Escrever no notch durante um passo leva a sua correção a quem pediu. Entre um passo e outro, a
+  vez é sua: o seu pedido passa na frente.
+- Quem ainda não viu a tela de agora só recebe a tela; o passo precisa ser pedido de novo.
+- A entrada fica desligada até você conectar alguém, só aceita programas deste computador e usa
+  uma senha que muda a cada vez.
 
 ## Voz
 
@@ -96,24 +118,12 @@ cargo build --release -p vereda-cli   # cria target/release/vereda.exe
 |---|---|
 | `vereda run "abra a calculadora"` | cumpre um pedido; `--only-app notepad` o prende a um programa |
 | `vereda providers [--discover]` | confere as CLIs logadas, sem gastar cota |
-| `vereda mcp [--http PORTA]` | atende outro agente |
+| `vereda mcp [--http PORTA]` | atende outro agente sem o app: as perguntas vêm numa janela do sistema. Com `--http`, só em `127.0.0.1` e com a senha de `VEREDA_MCP_TOKEN` ou uma sorteada |
 | `vereda arena` | repete tarefas gravadas e cobra acerto e tempo |
 | `vereda uia-dump` | mostra o que ele enxerga na janela da frente |
 | `vereda snap PASTA` | fotografa a interface, sem abrir o app |
 | `vereda net-check` | confere se dá para chegar aos serviços |
 | `vereda test-stt`, `vereda test-mic` | testam a voz |
-
-### Como servidor MCP
-
-Outro agente pode usar o Vereda para mexer no computador. As perguntas continuam aparecendo
-para **você**, numa janela do sistema: quem pediu não pode aprovar.
-
-```powershell
-claude mcp add vereda -- "C:\caminho\para\vereda.exe" mcp
-```
-
-Com `--http PORTA`, atende só em `127.0.0.1` e exige uma senha, que vem de `VEREDA_MCP_TOKEN`
-ou é sorteada e mostrada.
 
 ## Velocidade
 
@@ -146,7 +156,7 @@ não há comparação de tempo.
 | Windows | sim | sim |
 | Linux | X11, ensaiado só na conferência automática | X11 e Wayland |
 | macOS | não | sim |
-| Assinaturas | Claude Code, Codex, OpenCode, Kiro | essas e Antigravity, Cursor, Grok, Pi |
+| Assinaturas | Claude Code, Codex, OpenCode, Kiro, Grok | essas e Antigravity, Cursor, Pi |
 | Chave de API | guardada no cofre do sistema | guardada no arquivo de configuração |
 | Ferramentas das CLIs | desligadas e conferidas; na dúvida, a sessão cai | não informado |
 | Autorização | prova ligada ao alvo, aos argumentos e à janela, com validade | pergunta de confirmação |
@@ -154,7 +164,7 @@ não há comparação de tempo.
 | Voz | no computador; 25 línguas europeias | no computador; mais línguas e modelos |
 | Falar as respostas, chamar por voz, várias contas | não | sim |
 | Xadrez | motor e leitura próprios | sim |
-| Servidor MCP | sim | não informado |
+| Outros programas usando o computador (MCP) | pelo app aberto, com um clique para conectar | sim |
 | Tarefas gravadas com limite de tempo na conferência automática | sim | tem conjunto de testes próprio |
 
 ## O que ainda não foi provado

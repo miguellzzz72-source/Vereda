@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
-use vereda_domain::{ProviderKind, SecretStore};
+use vereda_domain::{Effort, ProviderKind, SecretStore};
 
 use super::process::CliProcess;
 use super::workspace::Workspace;
@@ -15,6 +15,7 @@ use crate::adapter::ProviderAdapter;
 use crate::api::EventReader;
 use crate::api::anthropic::{AnthropicReader, user_content};
 use crate::error::{IsolationBreach, ProviderError};
+use crate::offer::{ModelChoice, Moment, Offer, Usage, efforts, percent};
 use crate::registry::ProviderSpec;
 use crate::status;
 use crate::stream::TurnSink;
@@ -26,6 +27,7 @@ pub(crate) const PROGRAM: locate::Program = locate::Program {
     npm: &["@anthropic-ai/claude-code/bin/claude.exe"],
 };
 const INIT_ID: &str = "vereda-init";
+const USAGE_ID: &str = "vereda-usage";
 
 #[derive(Debug)]
 pub(crate) struct ClaudeCode {
@@ -36,6 +38,8 @@ pub(crate) struct ClaudeSession {
     process: CliProcess,
     system: String,
     dialogue: Dialogue,
+    /// O que veio no aperto de mão. O uso do limite é perguntado à parte.
+    offer: Offer,
 }
 
 #[async_trait]
@@ -56,7 +60,7 @@ pub(crate) fn build(
 
 /// Linha de comando completa. O prompt de sistema vai por arquivo: argumentos são visíveis
 /// para outros programas da máquina.
-fn arguments(model: Option<&str>, system_file: &Path) -> Vec<OsString> {
+fn arguments(model: Option<&str>, effort: Option<Effort>, system_file: &Path) -> Vec<OsString> {
     let mut args: Vec<OsString> = [
         "--print",
         "--input-format",
@@ -93,7 +97,53 @@ fn arguments(model: Option<&str>, system_file: &Path) -> Vec<OsString> {
     if let Some(model) = model {
         args.extend(["--model".into(), model.into()]);
     }
+    if let Some(effort) = effort {
+        args.extend(["--effort".into(), effort.as_str().into()]);
+    }
     args
+}
+
+/// Os modelos e o plano que a CLI informa ao abrir.
+fn offer(greeting: &Value) -> Offer {
+    let list = greeting["models"].as_array();
+    let models = || list.into_iter().flatten();
+    let is_default = |model: &&Value| model["value"] == "default";
+    let default = models().find(is_default).map(|one| &one["resolvedModel"]);
+    let same = |model: &&Value| !is_default(model) && Some(&model["resolvedModel"]) == default;
+    Offer {
+        plan: greeting["account"]["subscriptionType"]
+            .as_str()
+            .map(String::from),
+        default_model: models()
+            .find(same)
+            .and_then(|model| model["displayName"].as_str())
+            .map(String::from),
+        models: models()
+            .filter(|model| !is_default(model))
+            .filter_map(|model| {
+                let levels = efforts(&model["supportedEffortLevels"], Value::as_str);
+                ModelChoice::new(model["value"].as_str()?, &model["displayName"], levels)
+            })
+            .collect(),
+        usage: Vec::new(),
+    }
+}
+
+/// Os dois limites de toda assinatura: o da sessão e o da semana.
+fn usage(limits: &Value) -> Vec<Usage> {
+    [("five_hour", 5 * 60), ("seven_day", 7 * 24 * 60)]
+        .into_iter()
+        .filter_map(|(name, window_minutes)| {
+            let limit = &limits[name];
+            Some(Usage {
+                window_minutes,
+                used_percent: percent(&limit["utilization"])?,
+                resets_at: limit["resets_at"]
+                    .as_str()
+                    .map(|at| Moment::Text(at.to_owned())),
+            })
+        })
+        .collect()
 }
 
 /// Confere o anúncio que a CLI faz antes de cada turno.
@@ -193,7 +243,11 @@ impl Driver for ClaudeCode {
     async fn connect(&self, system: &str) -> Result<ClaudeSession, ProviderError> {
         let workspace = Workspace::create()?;
         let system_file = workspace.write("system.txt", system)?;
-        let args = arguments(self.settings.model.as_deref(), &system_file);
+        let args = arguments(
+            self.settings.model.as_deref(),
+            self.settings.effort,
+            &system_file,
+        );
         let env = [
             ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1".into()),
             ("DISABLE_AUTOUPDATER", "1".into()),
@@ -224,6 +278,7 @@ impl Driver for ClaudeCode {
                 process,
                 system: system.to_owned(),
                 dialogue: Dialogue::default(),
+                offer: offer(&response["response"]),
             });
         }
     }
@@ -238,6 +293,28 @@ impl Driver for ClaudeCode {
     /// O aperto de mão já mostrou que há uma conta; se ela é aceita, só um turno diz.
     async fn probe(&self, _session: &mut ClaudeSession) -> Result<(), ProviderError> {
         Ok(())
+    }
+
+    async fn offer(&self, session: &mut ClaudeSession) -> Result<Offer, ProviderError> {
+        session
+            .process
+            .send(&json!({
+                "type": "control_request",
+                "request_id": USAGE_ID,
+                "request": {"subtype": "get_usage"},
+            }))
+            .await?;
+        loop {
+            let event = session.process.receive().await?;
+            let response = &event["response"];
+            if event["type"] == "control_response" && response["request_id"] == USAGE_ID {
+                // Uma versão que não conhece a pergunta responde com erro, sem os campos.
+                return Ok(Offer {
+                    usage: usage(&response["response"]["rate_limits"]),
+                    ..session.offer.clone()
+                });
+            }
+        }
     }
 
     async fn run(

@@ -5,12 +5,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use clap::Args;
-use vereda_config::{Config, ConfigStore};
-use vereda_domain::{ModelId, ProviderKind};
+use vereda_config::{Config, ConfigStore, ProviderSettings};
+use vereda_domain::{Effort, ModelId, ProviderKind};
 use vereda_orchestrator::gate::ExecutionGate;
 use vereda_orchestrator::{ExtractiveCompactor, Outcome, Session, SessionParts, SessionSettings};
 use vereda_policy::{RuleSet, consent_channel};
-use vereda_providers::{ProviderAdapter, ProviderRegistry, ProviderSpec, ScriptedAdapter, Support};
+use vereda_providers::{
+    ProviderAdapter, ProviderRegistry, ProviderSpec, SUBSCRIPTIONS, ScriptedAdapter, Support,
+    survey,
+};
 
 use crate::desktop;
 use crate::terminal::{Printer, TerminalConsent};
@@ -19,11 +22,14 @@ use crate::terminal::{Printer, TerminalConsent};
 pub struct RunArgs {
     /// O que fazer, em linguagem comum.
     request: String,
-    /// claude_code, codex, open_code, kiro, anthropic, open_ai_compatible ou gemini.
+    /// claude_code, codex, open_code, kiro, grok, anthropic, open_ai_compatible ou gemini.
     #[arg(long)]
     provider: Option<String>,
     #[arg(long)]
     model: Option<String>,
+    /// low, medium, high, xhigh ou max, nas assinaturas que deixam escolher.
+    #[arg(long)]
+    effort: Option<String>,
     /// Restringe tudo a um programa: só ele é lido, capturado e controlado.
     #[arg(long)]
     only_app: Option<String>,
@@ -59,10 +65,21 @@ fn load_config(args: &RunArgs) -> Result<Config, String> {
     if let Some(name) = &args.provider {
         let kind: ProviderKind = serde_json::from_value(name.as_str().into())
             .map_err(|_| format!("provedor desconhecido: {name}"))?;
-        config.provider.kind = Some(kind);
+        if config.provider.kind != Some(kind) {
+            // O modelo e o esforço salvos são de outra conta.
+            config.provider = ProviderSettings {
+                kind: Some(kind),
+                ..ProviderSettings::default()
+            };
+        }
     }
     if let Some(model) = &args.model {
         config.provider.model = Some(ModelId::new(model.clone()).map_err(|e| e.to_string())?);
+    }
+    if let Some(level) = &args.effort {
+        let effort =
+            Effort::parse(level).ok_or_else(|| format!("esforço desconhecido: {level}"))?;
+        config.provider.effort = Some(effort);
     }
     config.limits.max_steps = args.max_steps.or(config.limits.max_steps);
     config.privacy.send_screenshots |= args.screenshots;
@@ -79,14 +96,8 @@ fn replay(file: &PathBuf) -> Result<Arc<dyn ProviderAdapter>, String> {
 }
 
 fn adapter(config: &Config) -> Result<Arc<dyn ProviderAdapter>, String> {
-    let kind = config
-        .provider
-        .kind
+    let spec = ProviderSpec::from_settings(&config.provider)
         .ok_or("escolha um provedor com --provider")?;
-    let mut spec = ProviderSpec::new(kind);
-    spec.model = config.provider.model.clone();
-    spec.base_url = config.provider.base_url.clone();
-    spec.api_key = config.provider.api_key_ref.clone();
     ProviderRegistry::standard(desktop::secrets())
         .build(&spec)
         .map_err(|e| e.to_string())
@@ -176,26 +187,24 @@ pub fn discover() -> bool {
 
 pub async fn providers() -> Result<bool, String> {
     let registry = ProviderRegistry::standard(desktop::secrets());
-    let mut any = false;
-    for kind in [
-        ProviderKind::ClaudeCode,
-        ProviderKind::Codex,
-        ProviderKind::OpenCode,
-        ProviderKind::Kiro,
-    ] {
-        let state = match registry.build(&ProviderSpec::new(kind)) {
-            Ok(adapter) => {
-                let readiness = adapter.readiness().await;
-                adapter.shutdown().await;
-                readiness.map_err(|e| e.to_string())
+    let accounts = survey(&registry, &SUBSCRIPTIONS.map(ProviderSpec::new)).await;
+    for account in &accounts {
+        let offer = &account.offer;
+        let Some(problem) = &account.problem else {
+            let default = offer.default_model.as_deref().unwrap_or("?");
+            let plan = offer.plan.as_deref().unwrap_or("?");
+            let count = offer.models.len();
+            println!(
+                "{:?}: pronto. Plano {plan}, {count} modelos, padrão {default}",
+                account.kind
+            );
+            for usage in &offer.usage {
+                let hours = usage.window_minutes / 60;
+                println!("    {}% do limite de {hours} h", usage.used_percent);
             }
-            Err(error) => Err(error.to_string()),
+            continue;
         };
-        any |= state.is_ok();
-        match state {
-            Ok(()) => println!("{kind:?}: pronto"),
-            Err(error) => println!("{kind:?}: {error}"),
-        }
+        println!("{:?}: {problem}", account.kind);
     }
-    Ok(any)
+    Ok(accounts.iter().any(|account| account.problem.is_none()))
 }

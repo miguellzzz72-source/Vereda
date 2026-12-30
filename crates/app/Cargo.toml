@@ -17,6 +17,8 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 vereda-domain.workspace = true
 vereda-config.workspace = true
+vereda-connect.workspace = true
+vereda-mcp.workspace = true
 vereda-platform.workspace = true
 vereda-policy.workspace = true
 vereda-providers.workspace = true
@@ -29,7 +31,7 @@ serde_json.workspace = true
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-single-instance = "2"
-tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
 
 [target.'cfg(windows)'.dependencies]
 vereda-platform-windows.workspace = true

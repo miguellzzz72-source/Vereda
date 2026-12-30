@@ -18,7 +18,7 @@ pub use ids::{
     ActionKey, CancelGeneration, ElementId, IntentGeneration, PlanRevision, RunId,
     SnapshotGeneration, WindowId,
 };
-pub use model::{ModelId, ModelIdError, ProviderErrorKind, ProviderKind};
+pub use model::{Effort, ModelId, ModelIdError, ProviderErrorKind, ProviderKind};
 pub use secret::{SecretId, SecretIdError, SecretStore, SecretStoreError, SecretString, TypedText};
 pub use step::RawStep;
 pub use tool::{RiskTier, ToolName, UnknownTool};

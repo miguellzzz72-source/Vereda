@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
-use vereda_domain::{Exclusions, Hotkey, ModelId, ProviderKind, SecretId};
+use vereda_domain::{Effort, Exclusions, Hotkey, ModelId, ProviderKind, SecretId};
 
 use crate::latency::LatencyProfile;
 use crate::types::{ApiBaseUrl, LanguageTag, Motion, Theme};
@@ -23,6 +23,7 @@ pub struct Config {
     pub latency: LatencyProfile,
     pub speech: Speech,
     pub updates: Updates,
+    pub guests: Guests,
 }
 
 impl Default for Config {
@@ -38,6 +39,7 @@ impl Default for Config {
             latency: LatencyProfile::default(),
             speech: Speech::default(),
             updates: Updates::default(),
+            guests: Guests::default(),
         }
     }
 }
@@ -64,6 +66,8 @@ impl Default for Hotkeys {
 pub struct ProviderSettings {
     pub kind: Option<ProviderKind>,
     pub model: Option<ModelId>,
+    /// Só para assinaturas. Sem valor, vale o padrão da conta.
+    pub effort: Option<Effort>,
     pub base_url: Option<ApiBaseUrl>,
     /// Nome da chave no cofre do sistema. A chave em si nunca fica aqui.
     pub api_key_ref: Option<SecretId>,
@@ -144,6 +148,15 @@ impl Default for Updates {
     fn default() -> Self {
         Self { automatic: true }
     }
+}
+
+/// Outros programas que usam o computador através do Vereda.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Guests {
+    /// Desligado até a pessoa conectar algum. O que eles pedem passa pelas mesmas
+    /// perguntas e bloqueios.
+    pub attend: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

@@ -37,7 +37,7 @@ fn usual_folders() -> Vec<PathBuf> {
     for home in ["USERPROFILE", "HOME"] {
         folders.extend(under(
             home,
-            &[".npm-global", ".npm-global/bin", ".local/bin"],
+            &[".npm-global", ".npm-global/bin", ".local/bin", ".grok/bin"],
         ));
     }
     folders

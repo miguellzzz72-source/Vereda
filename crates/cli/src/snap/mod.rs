@@ -24,6 +24,7 @@ macro_rules! interface {
 
 /// A mesma interface que vai no app.
 const FILES: &[(&str, &[u8])] = interface![
+    "accounts.js",
     "common.js",
     "companion.css",
     "companion.html",
@@ -79,6 +80,7 @@ const SHOTS: &[Shot] = &[
     shot("notch-ouvindo", "island.html", "cena=ouvindo", ISLAND),
     shot("notch-agindo", "island.html", "cena=agindo", ISLAND),
     shot("notch-pergunta", "island.html", "cena=pergunta", CARD),
+    shot("notch-visita", "island.html", "cena=visita", ISLAND),
     shot("notch-pronto", "island.html", "cena=pronto", ISLAND),
     shot("caderno-claro", "companion.html", "tema=light", COMPANION),
     shot("caderno-escuro", "companion.html", "tema=dark", COMPANION),
@@ -86,6 +88,18 @@ const SHOTS: &[Shot] = &[
         "ajustes-claro",
         "companion.html",
         "janela=settings&tema=light",
+        COMPANION,
+    ),
+    shot(
+        "ajustes-conta",
+        "companion.html",
+        "janela=settings&cena=conta&tema=light",
+        COMPANION,
+    ),
+    shot(
+        "ajustes-quem-usa",
+        "companion.html",
+        "janela=settings&cena=quem&tema=dark",
         COMPANION,
     ),
     shot(

@@ -7,7 +7,7 @@ const card = (html, pose) => ({ kind: "card", pose, html: `<header><b>${NAME}</b
 const text = (value, cls = "") => `<p class="serif line ${cls}">${esc(value)}</p>`;
 const say = (value, caret) => `<p class="say ${value.length > 130 ? "long scroll" : ""}"><span data-say>${esc(value)}</span>${caret ? '<i class="caret"></i>' : ""}</p>`;
 
-let running = false, done = 0, last = "", label = "", saidUntil = 0, later = 0, asking = false, version = 0, draft = "", missed = null, offer = null;
+let running = false, done = 0, last = "", label = "", saidUntil = 0, later = 0, asking = false, version = 0, draft = "", missed = null, offer = null, visitor = null;
 
 function setState(id, face, width) {
   const old = [...faces.children].filter((el) => !el.inert);
@@ -118,7 +118,7 @@ function heard(v) {
   }
   else unheard(v.kind === "did" ? v.text : "Não ouvi nada.");
 }
-const thinking = () => setState("thinking", pill(text("Pensando…") + wave + stopKey, "thinking"));
+const thinking = () => setState("thinking", pill(text(visitor ? `${visitor} no comando` : "Pensando…") + wave + stopKey, "thinking"));
 function acting() { setState("acting", pill(text(label) + blocks() + stopKey, "acting")); }
 const busyElsewhere = () => island.dataset.state === "typing" || hearing() || asking;
 
@@ -146,8 +146,8 @@ function speak(value) {
 
 on("call", call);
 on("voice", heard);
-on("began", (request) => {
-  running = true; done = 0; last = request;
+on("began", ({ request, guest }) => {
+  running = true; done = 0; visitor = guest; if (!guest) last = request;
   if (hearing()) invoke("stop_listening").catch(fail);
   if (island.dataset.state === "understood") return calmly(thinking);
   saidUntil = 0; thinking();
@@ -163,15 +163,17 @@ on("question", (q) => {
   if (hearing()) invoke("stop_listening").catch(fail);
   asking = true;
   const where = [q.window, q.app].filter(Boolean).map(esc).join(", em ");
-  setState("waiting", card(`${say(`Posso ${q.action}?`)}<div class="paper scroll">${where ? `Em ${where}` : "No seu computador"}<small>${esc(q.details)}</small></div>${q.reasons.length ? `<p class="note">${esc(q.reasons.map((r) => r[0].toUpperCase() + r.slice(1)).join(". "))}.</p>` : ""}<div class="acts"><button class="yes" type="button" data-do="allow">Pode fazer</button><button class="no" type="button" data-do="deny">Não faça</button></div>`, "waiting"));
+  setState("waiting", card(`${say(q.guest ? `${q.guest} quer ${q.action}. Pode?` : `Posso ${q.action}?`)}<div class="paper scroll">${where ? `Em ${where}` : "No seu computador"}<small>${esc(q.details)}</small></div>${q.reasons.length ? `<p class="note">${esc(q.reasons.map((r) => r[0].toUpperCase() + r.slice(1)).join(". "))}.</p>` : ""}<div class="acts"><button class="yes" type="button" data-do="allow">Pode fazer</button><button class="no" type="button" data-do="deny">Não faça</button></div>`, "waiting"));
 });
 on("question_closed", () => { if (!asking) return; asking = false; if (running) thinking(); });
 function ended(end) {
-  running = false; asking = false; saidUntil = 0;
+  running = false; asking = false; saidUntil = 0; visitor = null;
   // Quem está escrevendo ou falando não é interrompido; o resultado fica no caderno.
   if (drafting()) return;
   if (hearing()) { missed = end; return; }
   missed = null;
+  // Outro programa terminou o que queria: quem conta o resultado é ele.
+  if (end.kind === "left") return idle();
   if (end.kind === "completed") { setState("done", end.text ? card(say(end.text), "done") : pill(text("Pronto."), "done")); return rest(Math.min(14000, 4000 + end.text.length * 45)); }
   if (end.kind === "question") {
     setState("asked", card(`${say(end.text)}<form data-form><input maxlength="8000" autocomplete="off" aria-label="Sua resposta" placeholder="Sua resposta">${goKey}</form>`, "waiting"));

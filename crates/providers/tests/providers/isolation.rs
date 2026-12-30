@@ -6,7 +6,7 @@ use vereda_providers::{ProviderError, ProviderSpec};
 
 use crate::http::{Reply, Server};
 use crate::support::{FakeCli, build, model};
-use crate::{claude, codex};
+use crate::{claude, codex, grok};
 
 /// Trechos que nenhum argumento pode conter.
 const FORBIDDEN: [&str; 9] = [
@@ -26,6 +26,7 @@ async fn launch(kind: ProviderKind) -> Value {
     let (script, model_id) = match kind {
         ProviderKind::ClaudeCode => (claude::handshake(), "m"),
         ProviderKind::Codex => (codex::handshake(), "gpt-a"),
+        ProviderKind::Grok => (grok::handshake(), "grok-a"),
         _ => {
             let server = Server::start(|_| Reply::json(200, &json!({"version":"x"}))).await;
             (vec![json!({"emit":{"url":server.url}})], "p/m")
@@ -47,10 +48,11 @@ async fn launch(kind: ProviderKind) -> Value {
     seen
 }
 
-const CLIS: [ProviderKind; 3] = [
+const CLIS: [ProviderKind; 4] = [
     ProviderKind::ClaudeCode,
     ProviderKind::Codex,
     ProviderKind::OpenCode,
+    ProviderKind::Grok,
 ];
 
 fn args(seen: &Value) -> Vec<String> {
@@ -170,6 +172,34 @@ async fn opencode_roda_com_configuracao_propria() {
     assert!(std::path::Path::new(config).starts_with(private));
     assert_eq!(env["OPENCODE_DISABLE_PROJECT_CONFIG"], "1");
     assert_eq!(env["OPENCODE_DISABLE_CLAUDE_CODE"], "1");
+}
+
+#[tokio::test]
+async fn grok_roda_numa_casa_propria_e_sem_os_ajustes_de_outros_programas() {
+    let seen = launch(ProviderKind::Grok).await;
+    let args = args(&seen);
+    assert_eq!(args[..2], ["agent", "--no-leader"]);
+    assert_eq!(args.last().unwrap(), "stdio");
+    assert!(!args.iter().any(|arg| arg.contains("SISTEMA")));
+    let env = &seen["env"];
+    let cwd = seen["cwd"].as_str().unwrap();
+    let private = std::path::Path::new(cwd).parent().unwrap();
+    for name in ["GROK_HOME", "USERPROFILE", "HOME"] {
+        let folder = std::path::Path::new(env[name].as_str().unwrap());
+        assert!(folder.starts_with(private), "{name}");
+    }
+    let account = env["GROK_AUTH_PATH"].as_str().unwrap();
+    assert!(!std::path::Path::new(account).starts_with(private));
+    for name in [
+        "GROK_MEMORY",
+        "GROK_SUBAGENTS",
+        "GROK_TELEMETRY_ENABLED",
+        "GROK_CLAUDE_HOOKS_ENABLED",
+        "GROK_CURSOR_MCPS_ENABLED",
+        "GROK_CODEX_SKILLS_ENABLED",
+    ] {
+        assert_eq!(env[name], "0", "{name}");
+    }
 }
 
 #[test]

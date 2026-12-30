@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use vereda_domain::ProviderKind;
 
-use crate::cli::{claude, codex, kiro, locate, opencode};
+use crate::cli::{claude, codex, grok, kiro, locate, opencode};
 
 /// Se o Vereda usa este programa.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,6 +30,8 @@ const fn program(name: &'static str) -> locate::Program {
 /// Uma CLI só serve se dá para desligar as ferramentas dela e conferir que desligaram: sem
 /// isso, ela agiria no computador por fora do gate.
 const NO_PROOF: &str = "não há como confirmar que as ferramentas dela estão desligadas";
+/// Em novembro de 2026 o Cursor trocou a CLI própria pela do Grok, que aceita as contas dele.
+const NOW_GROK: &str = "a conta do Cursor agora entra pela CLI do Grok";
 const NO_INTERFACE: &str = "só funciona numa conversa pelo terminal";
 
 /// Um script no `PATH`. Não serve para rodar, mas mostra que a CLI está instalada.
@@ -59,17 +61,12 @@ pub fn discover() -> Vec<Discovery> {
             Support::Yes,
         ),
         (ProviderKind::Kiro, "Kiro", &kiro::PROGRAM, Support::Yes),
-        (
-            ProviderKind::Grok,
-            "Grok",
-            &program("grok"),
-            Support::No(NO_PROOF),
-        ),
+        (ProviderKind::Grok, "Grok", &grok::PROGRAM, Support::Yes),
         (
             ProviderKind::Cursor,
             "Cursor",
             &program("cursor-agent"),
-            Support::No(NO_PROOF),
+            Support::No(NOW_GROK),
         ),
         (
             ProviderKind::Antigravity,

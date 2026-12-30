@@ -59,6 +59,8 @@ impl Audience for Stage {
 
 #[derive(Debug, Clone, Serialize)]
 struct Question {
+    /// Quem quer fazer isto, quando não é um pedido da própria pessoa.
+    guest: Option<String>,
     app: Option<String>,
     window: Option<String>,
     action: String,
@@ -95,6 +97,7 @@ impl ConsentPrompt for IslandConsent {
         *lock(&self.shared.question) = Some(answer);
         let _closing = Closing(&self.shared);
         let question = Question {
+            guest: lock(&self.shared.guest).clone(),
             app: view.app,
             window: view.window_title,
             action: view.action,

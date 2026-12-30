@@ -6,19 +6,23 @@ use std::sync::Arc;
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::sync::Mutex;
 
-use crate::protocol::Server;
+use crate::protocol::{Attendant, Server};
 
 /// Nenhum pedido legítimo chega perto disto.
 const LONGEST: u64 = 4 << 20;
 
 /// Atende até a entrada fechar. Só mensagens do protocolo vão para a saída.
-pub async fn serve(server: Server) -> io::Result<()> {
+pub async fn serve(server: Arc<Server>) -> io::Result<()> {
+    attend(server).await
+}
+
+pub(crate) async fn attend(server: Arc<impl Attendant>) -> io::Result<()> {
     let input = tokio::io::BufReader::new(tokio::io::stdin());
-    serve_on(Arc::new(server), input, tokio::io::stdout()).await
+    serve_on(server, input, tokio::io::stdout()).await
 }
 
 async fn serve_on(
-    server: Arc<Server>,
+    server: Arc<impl Attendant>,
     mut input: impl AsyncBufRead + Unpin,
     output: impl AsyncWrite + Unpin + Send + 'static,
 ) -> io::Result<()> {
@@ -45,7 +49,7 @@ async fn serve_on(
         // Uma ferramenta pode levar minutos, e o cliente ainda pode mandar um `ping`.
         let (server, output) = (Arc::clone(&server), Arc::clone(&output));
         working.spawn(async move {
-            if let Some(answer) = server.handle(&line).await {
+            if let Some(answer) = server.attend(&line).await {
                 let mut output = output.lock().await;
                 let text = format!("{answer}\n");
                 // Sem leitor do outro lado, a entrada também fecha e o laço acaba.

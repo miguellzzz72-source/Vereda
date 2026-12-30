@@ -3,7 +3,9 @@
 
 mod commands;
 mod engine;
+mod guests;
 mod keys;
+mod links;
 mod own_key;
 mod shown;
 mod stage;
@@ -35,6 +37,7 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
             "call" => windows::call_island(app),
             "quit" => {
                 app.state::<Engine>().stop();
+                guests::close();
                 app.exit(0);
             }
             view => {
@@ -51,6 +54,16 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
 }
 
 fn main() {
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|first| first == "mcp")
+    {
+        if let Err(error) = guests::carry() {
+            eprintln!("erro: {error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             windows::call_island(app);
@@ -69,6 +82,8 @@ fn main() {
             commands::save_config,
             commands::providers,
             own_key::use_own_key,
+            links::links,
+            links::link,
             commands::listen,
             commands::stop_listening,
             commands::voice_state,

@@ -17,6 +17,7 @@ use crate::active::ActiveTurn;
 use crate::adapter::ProviderAdapter;
 use crate::error::{ProviderError, TimeoutPhase};
 use crate::limits::Limits;
+use crate::offer::Offer;
 use crate::readiness::{ReadinessCache, lock};
 use crate::stream::{TurnSink, TurnStream, turn_channel};
 use crate::turn::{StopReason, Turn};
@@ -43,6 +44,11 @@ pub(crate) trait Driver: Debug + Send + Sync + 'static {
 
     /// Confere a conta sem gastar cota do modelo.
     async fn probe(&self, session: &mut Self::Session) -> Result<(), ProviderError>;
+
+    /// O que a conta oferece, sem gastar cota do modelo.
+    async fn offer(&self, _session: &mut Self::Session) -> Result<Offer, ProviderError> {
+        Ok(Offer::default())
+    }
 
     /// Executa um turno. `Ok` devolve a sessão ao aquecimento; `Err` a descarta.
     async fn run(
@@ -159,6 +165,28 @@ impl<D: Driver> Shared<D> {
             generation,
             session,
         })
+    }
+
+    async fn offer(&self) -> Result<Offer, ProviderError> {
+        let mut slot = self.slot.lock().await;
+        let system = Arc::clone(&lock(&self.system));
+        let mut held = self.open(&mut slot, &system, None).await?;
+        let asked = timeout(self.limits.connect, self.driver.offer(&mut held.session)).await;
+        match asked {
+            Ok(Ok(offer)) => {
+                *slot = Some(held);
+                Ok(offer)
+            }
+            // Pode ter parado no meio de uma resposta: a sessão não serve mais.
+            Ok(Err(error)) => {
+                self.closing.spawn(held.session.close());
+                Err(error)
+            }
+            Err(_) => {
+                self.closing.spawn(held.session.close());
+                Err(ProviderError::Timeout(TimeoutPhase::Connect))
+            }
+        }
     }
 
     async fn probe(&self) -> Result<(), ProviderError> {
@@ -290,6 +318,10 @@ impl<D: Driver> ProviderAdapter for WarmAdapter<D> {
 
     async fn readiness(&self) -> Result<(), ProviderError> {
         Self::check(Arc::clone(&self.shared)).await
+    }
+
+    async fn offer(&self) -> Result<Offer, ProviderError> {
+        self.shared.offer().await
     }
 
     async fn send_turn(&self, turn: Turn) -> Result<TurnStream, ProviderError> {

@@ -16,7 +16,7 @@ const TOOLS = {
   chess: "Jogou xadrez", wait: "Esperou", inspect: "Leu a janela", finish: "Concluiu",
 };
 const ENDINGS = {
-  cancelled: "Parei.", stalled: "Não consegui avançar.", step_limit: "Cheguei ao limite de passos.", failed: "Algo deu errado.",
+  cancelled: "Parei.", left: "A visita acabou.", stalled: "Não consegui avançar.", step_limit: "Cheguei ao limite de passos.", failed: "Algo deu errado.",
   timeout: "O modelo não respondeu a tempo.", disconnected: "Perdi a conexão.", auth: "Seu login expirou.", quota: "Sua cota acabou por agora.",
   unknown: "O modelo não respondeu.",
 };

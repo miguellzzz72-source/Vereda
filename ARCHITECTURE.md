@@ -29,7 +29,8 @@ confere tudo de novo no instante de agir.**
 | `voice` | microfone, detecção de fala e reconhecimento | não |
 | `chess` | regras, motor e leitura do tabuleiro | não |
 | `download`, `update` | arquivos conferidos por SHA-256; versões novas | não |
-| `mcp` | o Vereda atendendo outro agente | não |
+| `mcp` | o Vereda atendendo outro agente, e o mensageiro que leva os passos ao app aberto | não |
+| `connect` | liga e desliga outros programas ao Vereda | só para rodar as CLIs sem janela |
 | `app`, `cli` | montam as peças; é aqui que se escolhe o sistema | sim |
 
 As setas de dependência só descem: `domain` não depende de ninguém, e nada depende de `app` ou
@@ -89,8 +90,22 @@ pessoa, e o adaptador **confere** que ficou assim antes de usar. Qualquer sinal 
 derruba a sessão com `ProviderError::Isolation`. Uma CLI que não oferece essa conferência não
 entra.
 
+O que a conta oferece (plano, modelos, esforço, uso do limite) vem por perguntas que não gastam
+cota, em `ProviderAdapter::offer`. `survey` confere todas as contas, duas de cada vez.
+
 Erros são tipos, nunca procura de palavras em mensagens: conexão, conta e cota aparecem de
 jeitos diferentes na tela.
+
+## Visitas
+
+Outro programa abre `vereda-app mcp`, um mensageiro sem janela que responde às apresentações e
+leva cada passo, por HTTP em `127.0.0.1`, ao app aberto. O endereço e a senha ficam no cofre do
+sistema e mudam a cada vez que a entrada abre. O mensageiro só repete um passo que com certeza não
+chegou ao app.
+
+No app, a visita é uma sessão comum cujo provedor é `mcp::Remote`: passa pelo mesmo gate, com o
+mesmo cursor e as mesmas perguntas. Só uma sessão roda por vez. O nome que o programa diz ter
+aparece na tela, mas não decide nada.
 
 ## Sistemas
 

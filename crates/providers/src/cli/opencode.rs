@@ -18,6 +18,7 @@ use super::{CliSettings, Dialogue, NAME, locate, prompt_text};
 use crate::adapter::ProviderAdapter;
 use crate::api::{endpoint, http_client, read_body, secret_header, transport_error};
 use crate::error::{IsolationBreach, ProviderError, TimeoutPhase};
+use crate::offer::{ModelChoice, Offer, efforts};
 use crate::registry::ProviderSpec;
 use crate::sse::SseDecoder;
 use crate::status;
@@ -29,7 +30,8 @@ pub(crate) const PROGRAM: locate::Program = locate::Program {
     name: "opencode",
     npm: &["@opencode/cli/bin/opencode.exe"],
 };
-const MAX_REPLY: usize = 1024 * 1024;
+/// Só a lista de modelos chega perto: centenas deles passam de 300 KB.
+const MAX_REPLY: usize = 4 * 1024 * 1024;
 const FAREWELL: Duration = Duration::from_millis(500);
 
 #[derive(Debug)]
@@ -119,6 +121,28 @@ fn random_password() -> Result<SecretString, ProviderError> {
     ))
 }
 
+/// Os modelos que conversam por texto. A lista traz também endereços e chaves dos
+/// provedores, que ficam por aqui mesmo.
+fn models(list: &Value) -> Vec<ModelChoice> {
+    let all = list["data"].as_array().into_iter().flatten();
+    let talks = |side: &Value| {
+        let kinds = side.as_array();
+        kinds.is_some_and(|kinds| kinds.iter().any(|kind| kind == "text"))
+    };
+    all.filter(|model| {
+        let can = &model["capabilities"];
+        model["enabled"] != false && talks(&can["input"]) && talks(&can["output"])
+    })
+    .filter_map(|model| {
+        let provider = model["providerID"].as_str()?;
+        let id = format!("{provider}/{}", model["id"].as_str()?);
+        let name = format!("{provider}: {}", model["name"].as_str()?);
+        let levels = efforts(&model["variants"], |variant| variant["id"].as_str());
+        ModelChoice::new(id, &name.into(), levels)
+    })
+    .collect()
+}
+
 /// Falha descrita nos campos `type` e `status` do OpenCode.
 fn structured_failure(error: &Value) -> ProviderError {
     match error["type"].as_str() {
@@ -177,6 +201,12 @@ impl Api {
         let body = read_body(&mut response, MAX_REPLY).await;
         // Alguns pedidos não têm corpo de resposta.
         Ok(serde_json::from_slice(&body).unwrap_or(Value::Null))
+    }
+
+    async fn read(&self, segments: &[&str]) -> Result<Value, ProviderError> {
+        let mut response = send(self.get(segments)?).await?;
+        let body = read_body(&mut response, MAX_REPLY).await;
+        serde_json::from_slice(&body).map_err(|_| ProviderError::UNKNOWN)
     }
 
     /// Apaga a conversa do banco do usuário. Sem garantia: a CLI pode já ter saído.
@@ -268,6 +298,9 @@ impl OpenCode {
         });
         if let Some((provider, id)) = &self.model {
             body["model"] = json!({"providerID": provider, "id": id});
+            if let Some(effort) = self.settings.effort {
+                body["model"]["variant"] = effort.as_str().into();
+            }
         }
         let reply = session.api.post(&["api", "session"], &body).await?;
         let created = &reply["data"];
@@ -417,6 +450,20 @@ impl Driver for OpenCode {
     /// O servidor já respondeu com a nossa senha; se a conta é aceita, só um turno diz.
     async fn probe(&self, _session: &mut OpenCodeSession) -> Result<(), ProviderError> {
         Ok(())
+    }
+
+    async fn offer(&self, session: &mut OpenCodeSession) -> Result<Offer, ProviderError> {
+        let list = session.api.read(&["api", "model"]).await?;
+        let default = session.api.read(&["api", "model", "default"]).await;
+        let default = default.ok().and_then(|reply| {
+            let name = reply["data"]["name"].as_str();
+            name.map(String::from)
+        });
+        Ok(Offer {
+            default_model: default,
+            models: models(&list),
+            ..Offer::default()
+        })
     }
 
     async fn run(
