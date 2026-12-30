@@ -50,7 +50,7 @@ pub struct Hotkeys {
 impl Default for Hotkeys {
     fn default() -> Self {
         Self {
-            talk: Hotkey::CTRL_ALT_SPACE,
+            talk: Hotkey::ALT_Q,
             stop: Hotkey::ESCAPE,
         }
     }

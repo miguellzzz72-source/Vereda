@@ -1,10 +1,10 @@
 // A janela principal: caderno, ajustes e boas-vindas, com os dados do motor.
 const root = $("companion");
-let data = null, view = new URLSearchParams(location.search).get("janela") || "diary", chosenId = null, known = null, problem = "";
+let recording = false, data = null, view = new URLSearchParams(location.search).get("janela") || "diary", chosenId = null, known = null, problem = "";
 const nest = (level, pose = "idle") => `<canvas class="px oven" data-pose="${pose}" data-nest="${level}" role="img" aria-label="Ninho em construção"></canvas>`;
 const PROVIDERS = { claude_code: "Claude Code", codex: "Codex", open_code: "OpenCode" };
 const providerOf = () => PROVIDERS[data.config.provider.kind] || "Claude Code";
-const keyCaps = (keys) => `<span>${keys.split("+").map((k) => `<kbd>${{ ctrl: "Ctrl", alt: "Alt", shift: "Shift", meta: "Win", space: "Espaço", escape: "Esc" }[k] || esc(k.toUpperCase())}</kbd>`).join(" ")}</span>`;
+const keyCaps = (keys) => `<span>${keys.split("+").map((k) => `<kbd>${{ ctrl: "Ctrl", alt: "Alt", shift: "Shift", meta: "Win", space: "Espaço", escape: "Esc", enter: "Enter", tab: "Tab", delete: "Delete", insert: "Insert", home: "Home", end: "End", pageup: "Page Up", pagedown: "Page Down", up: "↑", down: "↓", left: "←", right: "→" }[k] || esc(k.toUpperCase())}</kbd>`).join(" ")}</span>`;
 
 function side() {
   const items = [...data.diary].reverse().map((e) => `<button type="button" data-entry="${e.id}" ${view === "diary" && e.id === current()?.id ? "aria-current" : ""}><span>${esc(e.request)}</span></button>`).join("");
@@ -51,11 +51,11 @@ function settings() {
     <h2>Quem pensa</h2><p>Usa a assinatura que você já tem.</p>${providerRows()}
     <h2>Jeito de agir</h2><p>Mais calma ajuda em computadores e programas lentos.</p>
     ${setRow("Ritmo", "Quanto esperar a tela assentar entre um gesto e outro.", choice("latency", { instant: "Instantâneo", balanced: "Equilibrado", careful: "Cuidadoso" }))}
-    ${setRow("Chamar", "Abre o notch para você escrever, em qualquer programa.", keyCaps(data.config.hotkeys.talk))}
+    ${setRow("Chamar", recording ? "Aperte as teclas juntas, como Alt e Q. Esc desiste." : esc(data.shortcut_problem || "Abre o notch para você escrever, em qualquer programa."), `${recording ? "" : keyCaps(data.config.hotkeys.talk)}<button class="quiet" type="button" data-record>${recording ? "Esperando…" : "Mudar"}</button>`)}
     ${setRow("Parar tudo", "Vale enquanto uma tarefa está em andamento.", keyCaps(data.config.hotkeys.stop))}
     <h2>Na tela</h2><p>O que aparece enquanto você trabalha.</p>
     ${setRow("Tema do caderno", "Papel de dia, carvão à noite.", choice("interface.theme", { system: "Do sistema", light: "Claro", dark: "Escuro" }))}
-    ${setRow("Mascote", "Quem mora no notch.", `<select id="mascots" aria-label="Mascote"><option value="broto">Broto</option><option value="passaro">Passarinho</option><option value="minha">Minha imagem…</option></select>`)}
+    ${setRow("Mascote", "Quem mora no notch.", `<select id="mascots" aria-label="Mascote"><option value="pixel">Claude em pixels</option><option value="broto">Broto</option><option value="passaro">Passarinho</option><option value="minha">Minha imagem…</option></select>`)}
     ${setRow("Esconder o notch", "O atalho e a bandeja continuam valendo.", toggle("Esconder o notch", "interface.hide_hud"))}
     ${setRow("Continuar na bandeja", "Com o notch escondido, fechar o caderno não encerra o app.", toggle("Continuar na bandeja", "interface.close_to_tray"))}</div>`;
 }
@@ -83,7 +83,7 @@ function paintView(keep) {
 }
 async function refresh(keep = true) { data = await invoke("overview"); paintView(keep); }
 async function open(next) {
-  view = next; problem = ""; await refresh(false);
+  view = next; problem = ""; recording = false; await refresh(false);
   if (view !== "diary") { known = await invoke("providers"); paintView(true); }
 }
 let soon = 0;
@@ -107,9 +107,24 @@ root.addEventListener("click", (e) => {
   else if (d.toggle) save((c) => { const keys = d.toggle.split("."), last = keys.pop(), o = keys.reduce((x, k) => x[k], c); o[last] = !o[last]; }).catch(fail);
   else if (d.set) save((c) => { const keys = d.set.split("."), last = keys.pop(); keys.reduce((x, k) => x[k], c)[last] = d.value; }).catch(fail);
   else if (d.provider) save((c) => { c.provider = { kind: d.provider, model: null, base_url: null, api_key_ref: null }; }).catch(fail);
+  else if ("record" in d) { recording = !recording; paintView(true); }
   else if (d.copy) { const entry = current(); navigator.clipboard.writeText(d.copy === "md" ? markdown(entry) : JSON.stringify(entry, null, 2)).then(() => { b.textContent = "Copiado"; }).catch(fail); }
   else if ("start" in d) save((c) => { c.provider.kind ||= "claude_code"; }).then(() => { if (problem) return open("settings"); return open("diary").then(() => invoke("call_island")); }).catch(fail);
 });
+const KEYS = { Space: "space", Enter: "enter", Tab: "tab", Backspace: "backspace", Delete: "delete", Insert: "insert", Home: "home", End: "end", PageUp: "pageup", PageDown: "pagedown", ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
+function combo(e) {
+  const letter = e.code.match(/^Key([A-Z])$/) || e.code.match(/^Digit(\d)$/) || e.code.match(/^(F\d{1,2})$/);
+  const key = letter ? letter[1].toLowerCase() : KEYS[e.code];
+  return key && [e.ctrlKey && "ctrl", e.altKey && "alt", e.shiftKey && "shift", e.metaKey && "meta", key].filter(Boolean).join("+");
+}
+addEventListener("keydown", (e) => {
+  if (!recording) return;
+  e.preventDefault(); e.stopPropagation();
+  const keys = e.code === "Escape" ? null : combo(e);
+  if (e.code !== "Escape" && !keys) return;
+  recording = false;
+  keys ? save((c) => { c.hotkeys.talk = keys; }).catch(fail) : paintView(true);
+}, true);
 const wear = (who) => { chosen = who; localStorage.setItem("mascote", who); };
 root.addEventListener("change", (e) => {
   if (e.target.id !== "mascots") return;

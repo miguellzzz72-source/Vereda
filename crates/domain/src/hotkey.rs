@@ -113,15 +113,15 @@ impl Hotkey {
         key: Key::Escape,
     };
 
-    /// `ctrl+alt+space`.
-    pub const CTRL_ALT_SPACE: Self = Self {
+    /// `alt+q`.
+    pub const ALT_Q: Self = Self {
         modifiers: Modifiers {
-            ctrl: true,
+            ctrl: false,
             alt: true,
             shift: false,
             meta: false,
         },
-        key: Key::Space,
+        key: Key::Char('q'),
     };
 
     pub fn new(modifiers: Modifiers, key: Key) -> Result<Self, HotkeyError> {

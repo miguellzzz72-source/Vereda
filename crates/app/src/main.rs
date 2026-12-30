@@ -53,13 +53,12 @@ fn main() {
             windows::call_island(app);
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
-        .manage(windows::IslandArea::default())
         .invoke_handler(tauri::generate_handler![
             commands::ask,
             commands::stop,
             commands::answer,
             commands::give_back,
-            commands::island_area,
+            commands::shape,
             commands::call_island,
             commands::hide_cursor,
             commands::open_companion,

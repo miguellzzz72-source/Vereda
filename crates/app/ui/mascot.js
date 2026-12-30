@@ -1,11 +1,27 @@
-// Quem mora na ilha: o Broto (vasinho de barro), o passarinho ou uma imagem sua.
+// Os mascotes compartilham as poses e a grade de 22 × 18 pixels.
 const POT = [
   "..BBBBBBBB..", ".BBBBBBBBBB.", "BBBBBBBBBBBB", "BBBBBBBBBBBB", "BBBBBBBBBBBB",
   "BBBBBBBBBBBB", "BBBBBBBBBBBB", "DBBBBBBBBBBD", ".DDDDDDDDDD.",
 ];
 const LEAF = "#9aa564", LEAF_DARK = "#7b8548";
 const own = { image: null };
-let chosen = localStorage.getItem("mascote") || "broto";
+const DEFAULT_MASCOT = "pixel";
+let chosen = localStorage.getItem("mascote") || DEFAULT_MASCOT;
+
+function drawPixel(c, pose, f, age, ox = 0, oy = 0) {
+  const { by = 0, jump = 0, wing, shut, step = 0, hx = 0, hy = 0 } = (POSES[pose] || POSES.idle)(f, age);
+  const x = ox + 5, y = oy + 4 + by - jump;
+  const arm = y + (wing || pose === "listening" ? 2 : 3);
+  dot(c, "B", x, y, 12, 8);
+  dot(c, "B", x - 3, arm, 3, 3);
+  dot(c, "B", x + 12, arm, 3, 3);
+  for (let i = 0; i < 4; i++) {
+    const lifted = step && i % 2 === step - 1;
+    dot(c, "B", x + [0, 3, 7, 10][i], y + 8, 2, lifted ? 2 : 3);
+  }
+  const eye = y + 2 + Math.max(0, hy);
+  for (const offset of [2, 9]) dot(c, "K", x + offset + hx, eye, 1, shut ? 1 : 2);
+}
 
 function drawPot(c, pose, f, age, ox = 0, oy = 0) {
   const { hx = 0, hy = 0, by = 0, shut, wing, jump = 0, step = 0, clay, dots = 0, open } = (POSES[pose] || POSES.idle)(f, age);
@@ -42,7 +58,7 @@ function drawOwn(c, pose, f, age, x, y, w, h) {
 }
 const drawMascot = (c, pose, f, age, ox = 0, oy = 0) => (chosen === "minha" && own.image
   ? drawOwn(c, pose, f, age, ox, oy, BIRD_W, BIRD_H)
-  : (chosen === "passaro" ? drawBird : drawPot)(c, pose, f, age, ox, oy));
+  : ({ passaro: drawBird, broto: drawPot }[chosen] || drawPixel)(c, pose, f, age, ox, oy));
 
 const loadOwn = (data) => new Promise((ok, no) => {
   const image = new Image();
@@ -50,13 +66,13 @@ const loadOwn = (data) => new Promise((ok, no) => {
   image.onerror = () => no(new Error("imagem inválida"));
   image.src = data;
 });
-if (localStorage.getItem("mascote-imagem")) loadOwn(localStorage.getItem("mascote-imagem")).catch(() => { chosen = "broto"; });
+if (localStorage.getItem("mascote-imagem")) loadOwn(localStorage.getItem("mascote-imagem")).catch(() => { if (chosen === "minha") chosen = DEFAULT_MASCOT; });
 
 // A escolha feita nos ajustes vale na ilha na mesma hora.
 addEventListener("storage", (e) => {
-  if (e.key === "mascote") chosen = e.newValue || "broto";
+  if (e.key === "mascote") chosen = e.newValue || DEFAULT_MASCOT;
   const image = localStorage.getItem("mascote-imagem");
-  if (chosen === "minha" && image) loadOwn(image).catch(() => { chosen = "broto"; });
+  if (chosen === "minha" && image) loadOwn(image).catch(() => { chosen = DEFAULT_MASCOT; });
 });
 
 paint();

@@ -8,7 +8,7 @@ use vereda_config::Config;
 use vereda_domain::ProviderKind;
 
 use crate::engine::{Engine, Entry, lock, provider};
-use crate::windows::{self, IslandArea};
+use crate::{keys, windows};
 
 const MAX_REQUEST: usize = 8_000;
 
@@ -41,9 +41,13 @@ pub fn answer(window: WebviewWindow, engine: State<'_, Engine>, yes: bool) {
     }
 }
 
+/// Só as camadas são recortadas; o caderno é uma janela comum.
 #[tauri::command]
-pub fn island_area(area: State<'_, IslandArea>, x: f64, y: f64, w: f64, h: f64) {
-    *lock(&area.0) = Some([x, y, w, h]);
+pub fn shape(window: WebviewWindow, parts: Vec<[f64; 5]>) -> Result<(), String> {
+    if !matches!(window.label(), "island" | "cursor") || parts.len() > 64 {
+        return Err("recorte recusado".into());
+    }
+    windows::shape(&window, &parts).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -53,9 +57,7 @@ pub fn call_island(app: AppHandle) {
 
 #[tauri::command]
 pub fn hide_cursor(app: AppHandle) {
-    if let Some(layer) = app.get_webview_window("cursor") {
-        let _ = layer.hide();
-    }
+    windows::hide_cursor(&app);
 }
 
 #[tauri::command]
@@ -67,6 +69,7 @@ pub async fn open_companion(app: AppHandle, view: String) -> Result<(), String> 
 pub struct Overview {
     config: Config,
     config_error: Option<String>,
+    shortcut_problem: Option<String>,
     diary: Vec<Entry>,
     running: bool,
 }
@@ -77,6 +80,7 @@ pub fn overview(engine: State<'_, Engine>) -> Overview {
     Overview {
         config: lock(&shared.config).clone(),
         config_error: shared.config_error.clone(),
+        shortcut_problem: lock(&shared.shortcut_problem).clone(),
         diary: lock(&shared.diary).clone(),
         running: shared.running.load(Ordering::SeqCst),
     }
@@ -92,8 +96,15 @@ pub fn save_config(
     if let Some(error) = &shared.config_error {
         return Err(format!("não vou sobrescrever sua configuração: {error}"));
     }
-    shared.store.save(&config).map_err(|e| e.to_string())?;
-    let before = std::mem::replace(&mut *lock(&shared.config), config.clone());
+    config.validate().map_err(|e| e.to_string())?;
+    let before = lock(&shared.config).clone();
+    keys::change_talk(&app, before.hotkeys.talk, config.hotkeys.talk)?;
+    if let Err(error) = shared.store.save(&config) {
+        // Sem gravar, volta a valer o atalho antigo.
+        let _ = keys::change_talk(&app, config.hotkeys.talk, before.hotkeys.talk);
+        return Err(error.to_string());
+    }
+    *lock(&shared.config) = config.clone();
     if before.interface.hide_hud != config.interface.hide_hud
         && let Some(island) = app.get_webview_window("island")
     {

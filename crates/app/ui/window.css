@@ -12,3 +12,15 @@ body { background: var(--page); }
 .set select { height: 34px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--control); }
 .page { user-select: text; }
 .hello li span:last-child { flex: none; }
+
+.side { border-inline-end: 1px solid var(--ring); }
+.brand { align-self: flex-start; margin: 3px 0 20px 6px; padding: 4px 17px 4px 8px;
+  border-radius: 99px; background: var(--island); color: #f5efe4; gap: 5px; }
+.brand .px { margin: 0; }
+.write { background: var(--island); color: #f5efe4; border-radius: 24px; }
+.write input { caret-color: var(--clay-lit); }
+.write input::placeholder { color: #bcb5a8; }
+.write .primary { border-radius: 20px; background: var(--clay-lit); color: #241912; }
+.write .primary:hover { background: #e58d6f; }
+.empty { grid-column: 1 / -1; }
+.empty + div:empty { display: none; }

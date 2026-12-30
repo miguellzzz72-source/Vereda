@@ -22,6 +22,7 @@ mod files;
 mod geometry;
 mod input;
 mod launch;
+mod layer;
 mod paths;
 mod permissions;
 mod process;
@@ -31,4 +32,5 @@ mod window;
 
 pub use desktop::WindowsDesktop;
 pub use input::INPUT_TAG;
+pub use layer::{Part, clear_glass, make_layer, shape_layer};
 pub use secrets::CredentialStore;

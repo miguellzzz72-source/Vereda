@@ -10,9 +10,7 @@ use vereda_domain::{ModelId, ProviderKind};
 use vereda_orchestrator::gate::ExecutionGate;
 use vereda_orchestrator::{ExtractiveCompactor, Outcome, Session, SessionParts, SessionSettings};
 use vereda_policy::{RuleSet, consent_channel};
-use vereda_providers::{
-    ProviderAdapter, ProviderRegistry, ProviderSpec, ScriptedAdapter, ScriptedTurn,
-};
+use vereda_providers::{ProviderAdapter, ProviderRegistry, ProviderSpec, ScriptedAdapter};
 
 use crate::desktop;
 use crate::terminal::{Printer, TerminalConsent};
@@ -70,13 +68,10 @@ fn load_config(args: &RunArgs) -> Result<Config, String> {
 
 fn replay(file: &PathBuf) -> Result<Arc<dyn ProviderAdapter>, String> {
     let text = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
-    let replies: Vec<String> = serde_json::from_str(text.trim_start_matches('\u{feff}'))
-        .map_err(|e| format!("{}: {e}", file.display()))?;
-    let turns = replies.into_iter().map(|reply| ScriptedTurn::text([reply]));
-    Ok(Arc::new(ScriptedAdapter::new(
-        ProviderKind::ClaudeCode,
-        turns,
-    )))
+    let script = ScriptedAdapter::from_json(ProviderKind::ClaudeCode, &text);
+    Ok(Arc::new(
+        script.map_err(|e| format!("{}: {e}", file.display()))?,
+    ))
 }
 
 fn adapter(config: &Config) -> Result<Arc<dyn ProviderAdapter>, String> {

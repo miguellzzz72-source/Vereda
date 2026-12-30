@@ -44,26 +44,26 @@ As três são livres (SIL OFL 1.1) e vão embutidas em `crates/app/ui/fonts`.
 
 | Estado | Forma | Mascote |
 |---|---|---|
-| Repouso | pílula com o nome | pisca e balança as folhas |
-| Escrevendo | pílula larga com o campo | estica as folhas |
-| Pensando | pílula com brilho no texto | fecha os olhos |
+| Repouso | pílula com o nome | pisca e respira |
+| Escrevendo | pílula larga com o campo | levanta os braços |
+| Pensando | cinco barras terracota pulsam ao lado do estado | desvia o olhar |
 | Falando | cartão, texto escrito aos poucos | fala |
-| Agindo | pílula com o gesto e um bloco por ação feita | anda com um tijolo |
+| Agindo | pílula com o gesto e um bloco por ação feita | alterna os pés |
 | Perguntando | cartão com "Pode fazer" e "Não faça" | levanta os braços |
 | Pronto | cartão com o resumo | pula |
 | Problema | cartão com o motivo e o que fazer | murcha |
 
-Fora do desenho da ilha, o clique passa para o programa de baixo.
+Em repouso ela tem 44 px de altura e fica sob uma aba central fosca. Fora do desenho da
+ilha, o clique passa para o programa de baixo.
 
 ## Mascote
 
-O Broto é um personagem original: um vasinho de barro com uma muda na cabeça, numa grade
-de 22 por 18 pixels. O joão-de-barro é a segunda opção, e a pessoa pode usar uma imagem
-própria. Não incluímos personagens de terceiros no projeto.
+O mascote padrão é o Claude em pixels, com corpo terracota, braços curtos e quatro pés.
+Nos ajustes também é possível escolher o Broto, o joão-de-barro ou uma imagem própria.
 
 ## Movimento
 
-- Mudança de forma: 440 ms, com leve elástico. Troca de texto: 240 ms.
+- Mudança de forma: 380 ms, com desaceleração. Troca de texto: 240 ms.
 - Cursor: até 230 ms, em arco. O gesto espera o tempo definido pelo perfil de latência.
 - Mascote: 12 quadros por segundo.
 - Com "reduzir movimento" no sistema, tudo fica parado ou troca de imediato.

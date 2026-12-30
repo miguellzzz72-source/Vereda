@@ -88,6 +88,30 @@ impl ScriptedAdapter {
         }
     }
 
+    /// Monta o roteiro a partir de uma lista JSON. Cada resposta é um texto, ou
+    /// `{"wait_ms": 800, "text": "…"}` para o modelo demorar antes de responder.
+    pub fn from_json(kind: ProviderKind, json: &str) -> Result<Self, serde_json::Error> {
+        #[derive(serde::Deserialize)]
+        #[serde(untagged)]
+        enum Reply {
+            Text(String),
+            Slow { wait_ms: u64, text: String },
+        }
+        // O Bloco de Notas grava uma marca invisível no começo do arquivo.
+        let replies: Vec<Reply> = serde_json::from_str(json.trim_start_matches('\u{feff}'))?;
+        let turns = replies.into_iter().map(|reply| match reply {
+            Reply::Text(text) => ScriptedTurn::text([text]),
+            Reply::Slow { wait_ms, text } => ScriptedTurn {
+                steps: vec![
+                    ScriptStep::Wait(Duration::from_millis(wait_ms)),
+                    ScriptStep::Text(text),
+                ],
+                outcome: Ok(StopReason::Complete),
+            },
+        });
+        Ok(Self::new(kind, turns))
+    }
+
     /// Faz `readiness` falhar com este erro, ou voltar a passar com `None`.
     pub fn set_readiness(&self, failure: Option<ProviderError>) {
         lock(&self.state).readiness = failure;
@@ -173,5 +197,21 @@ impl ProviderAdapter for ScriptedAdapter {
 
     async fn shutdown(&self) {
         self.active.close();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn o_roteiro_aceita_textos_e_respostas_demoradas() {
+        let json = "\u{feff}[\"um\", {\"wait_ms\": 800, \"text\": \"dois\"}]";
+        let script = ScriptedAdapter::from_json(ProviderKind::ClaudeCode, json).unwrap();
+        let turns: Vec<_> = lock(&script.state).script.iter().cloned().collect();
+        assert_eq!(turns[0], ScriptedTurn::text(["um"]));
+        let wait = ScriptStep::Wait(Duration::from_millis(800));
+        assert_eq!(turns[1].steps, [wait, ScriptStep::Text("dois".into())]);
+        assert!(ScriptedAdapter::from_json(ProviderKind::ClaudeCode, "{}").is_err());
     }
 }

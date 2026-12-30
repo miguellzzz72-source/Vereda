@@ -13,6 +13,7 @@ function lines(entry) {
   const seconds = (ms) => `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
   for (const note of entry.notes) {
     if (note.kind === "correction") { out.push({ at: clock, said: note.text, fix: true }); continue; }
+    if (note.kind === "problem") { out.push({ at: clock, what: note.text }); continue; }
     if (note.kind === "gesture") { if (current && !current.named) { current.what = note.label; current.named = true; } continue; }
     const { at_ms, event: e } = note.record; clock = at_ms;
     if (e.type === "action_proposed") {

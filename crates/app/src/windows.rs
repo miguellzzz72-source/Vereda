@@ -1,6 +1,7 @@
 //! As três janelas: a ilha, o cursor por cima da tela e o companion.
 
-use std::sync::Mutex;
+use std::error::Error;
+#[cfg(windows)]
 use std::time::Duration;
 
 use tauri::{
@@ -11,10 +12,8 @@ use tauri::{
 use crate::engine::{Engine, lock};
 
 const ISLAND: (f64, f64) = (680.0, 600.0);
-
-/// Onde a ilha está, em pontos dentro da janela dela: x, y, largura, altura.
-#[derive(Default)]
-pub struct IslandArea(pub Mutex<Option<[f64; 4]>>);
+#[cfg(windows)]
+const GUARD_EVERY: Duration = Duration::from_millis(100);
 
 fn layer<'a>(
     app: &'a AppHandle,
@@ -24,6 +23,7 @@ fn layer<'a>(
     WebviewWindowBuilder::new(app, label, page)
         .title("Vereda")
         .transparent(true)
+        .visible(false)
         .decorations(false)
         .shadow(false)
         .resizable(false)
@@ -32,13 +32,12 @@ fn layer<'a>(
         .focused(false)
 }
 
-pub fn open(app: &AppHandle) -> tauri::Result<()> {
+pub fn open(app: &AppHandle) -> Result<(), Box<dyn Error>> {
     let hidden = lock(&app.state::<Engine>().shared.config)
         .interface
         .hide_hud;
     let island = layer(app, "island")
         .inner_size(ISLAND.0, ISLAND.1)
-        .visible(!hidden)
         .build()?;
     if let Some(screen) = app.primary_monitor()? {
         let size = island.outer_size()?;
@@ -46,35 +45,73 @@ pub fn open(app: &AppHandle) -> tauri::Result<()> {
         let x = screen.position().x + i32::try_from(left).unwrap_or(0);
         island.set_position(PhysicalPosition::new(x, screen.position().y))?;
     }
-    island.set_ignore_cursor_events(true)?;
-    let cursor = layer(app, "cursor").visible(false).build()?;
-    cursor.set_ignore_cursor_events(true)?;
-    follow_pointer(island);
+    make_layer(&island, false)?;
+    shape(&island, &[])?;
+    if !hidden {
+        island.show()?;
+    }
+    let cursor = layer(app, "cursor").inner_size(1.0, 1.0).build()?;
+    make_layer(&cursor, true)?;
+    shape(&cursor, &[])?;
+    // Fica sempre mostrada e recortada em nada: mostrá-la na hora piscaria.
+    cursor.show()?;
+    guard(&island, &cursor)?;
     Ok(())
 }
 
-/// A janela da ilha é maior que ela. Fora do desenho, o clique passa direto para o
-/// programa de baixo.
-fn follow_pointer(island: WebviewWindow) {
+/// Outros programas ligam o vidro nas janelas depois que elas nascem. As duas camadas
+/// vivem tanto quanto o app.
+#[cfg(windows)]
+fn guard(island: &WebviewWindow, cursor: &WebviewWindow) -> tauri::Result<()> {
+    let layers = [island.hwnd()?.0 as isize, cursor.hwnd()?.0 as isize];
     std::thread::spawn(move || {
-        let mut solid = false;
         loop {
-            std::thread::sleep(Duration::from_millis(33));
-            let area = *lock(&island.state::<IslandArea>().0);
-            let inside = area.is_some_and(|area| pointer_in(&island, area).unwrap_or(false));
-            if inside != solid && island.set_ignore_cursor_events(!inside).is_ok() {
-                solid = inside;
+            for layer in layers {
+                vereda_platform_windows::clear_glass(layer);
             }
+            std::thread::sleep(GUARD_EVERY);
         }
     });
+    Ok(())
 }
 
-fn pointer_in(island: &WebviewWindow, [x, y, w, h]: [f64; 4]) -> tauri::Result<bool> {
-    let (at, origin) = (island.cursor_position()?, island.outer_position()?);
-    let scale = island.scale_factor()?;
-    let px = (at.x - f64::from(origin.x)) / scale;
-    let py = (at.y - f64::from(origin.y)) / scale;
-    Ok((x..x + w).contains(&px) && (y..y + h).contains(&py))
+#[cfg(not(windows))]
+fn guard(_: &WebviewWindow, _: &WebviewWindow) -> tauri::Result<()> {
+    Ok(())
+}
+
+/// Tira de vez a moldura, e o clique passa pela janela ou não.
+fn make_layer(window: &WebviewWindow, click_through: bool) -> Result<(), Box<dyn Error>> {
+    #[cfg(windows)]
+    vereda_platform_windows::make_layer(window.hwnd()?.0 as isize, click_through)?;
+    #[cfg(not(windows))]
+    window.set_ignore_cursor_events(click_through)?;
+    Ok(())
+}
+
+/// Recorta a janela no formato do desenho. Cada parte é `[x, y, largura, altura, raio]`
+/// em pontos. Fora dele, a janela não existe: nem fundo, nem clique.
+pub fn shape(window: &WebviewWindow, parts: &[[f64; 5]]) -> tauri::Result<()> {
+    #[cfg(windows)]
+    {
+        let scale = window.scale_factor()?;
+        // Arredonda para fora: melhor sobrar um pixel que cortar o desenho.
+        let part = |[x, y, w, h, r]: &[f64; 5]| {
+            let (left, top) = ((x * scale).floor(), (y * scale).floor());
+            vereda_platform_windows::Part {
+                x: left as i32,
+                y: top as i32,
+                width: (((x + w) * scale).ceil() - left) as i32,
+                height: (((y + h) * scale).ceil() - top) as i32,
+                radius: (r * scale).round() as i32,
+            }
+        };
+        let parts: Vec<_> = parts.iter().map(part).collect();
+        vereda_platform_windows::shape_layer(window.hwnd()?.0 as isize, &parts);
+    }
+    #[cfg(not(windows))]
+    let _ = (window, parts);
+    Ok(())
 }
 
 /// Abre a ilha para digitar.
@@ -102,9 +139,22 @@ pub fn cursor_over(app: &AppHandle, x: i32, y: i32) {
     let _ = app.emit_to(
         "cursor",
         "screen",
-        (origin.x, origin.y, screen.scale_factor()),
+        (
+            origin.x,
+            origin.y,
+            screen.scale_factor(),
+            size.width,
+            size.height,
+        ),
     );
-    let _ = layer.show();
+}
+
+/// Some com a setinha e encolhe a camada, para não cobrir a tela à toa.
+pub fn hide_cursor(app: &AppHandle) {
+    if let Some(layer) = app.get_webview_window("cursor") {
+        let _ = shape(&layer, &[]);
+        let _ = layer.set_size(PhysicalSize::new(1, 1));
+    }
 }
 
 pub fn companion(app: &AppHandle, view: &str) -> tauri::Result<()> {

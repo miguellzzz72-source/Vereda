@@ -17,7 +17,7 @@ use vereda_orchestrator::{
 };
 use vereda_platform::{DesktopPlatform, Shielded};
 use vereda_policy::{RuleSet, consent_channel};
-use vereda_providers::{ProviderAdapter, ProviderRegistry, ProviderSpec};
+use vereda_providers::{ProviderAdapter, ProviderRegistry, ProviderSpec, ScriptedAdapter};
 
 use crate::shown::Shown;
 use crate::stage::{IslandConsent, Publisher, Stage};
@@ -47,6 +47,7 @@ pub enum Note {
     Trace { record: TraceRecord },
     Gesture { label: String },
     Correction { text: String },
+    Problem { text: String },
 }
 
 /// Como um pedido terminou, do jeito que a interface mostra.
@@ -90,6 +91,8 @@ pub struct Shared {
     pub question: Mutex<Option<oneshot::Sender<bool>>>,
     pub diary: Mutex<Vec<Entry>>,
     pub running: AtomicBool,
+    /// Por que o atalho de chamar não funciona, se for o caso.
+    pub shortcut_problem: Mutex<Option<String>>,
     handle: Mutex<Option<RunHandle>>,
     front: Mutex<Option<WindowIdentity>>,
     platform: Mutex<Option<Arc<dyn DesktopPlatform>>>,
@@ -104,6 +107,13 @@ impl Shared {
         if let Some(entry) = lock(&self.diary).last_mut() {
             entry.notes.push(note);
         }
+    }
+
+    /// Algo falhou sem impedir o pedido: fica registrado no caderno.
+    pub fn degraded(&self, what: &str, why: &str) {
+        self.note(Note::Problem {
+            text: format!("{what}: {why}"),
+        });
     }
 
     /// Devolve a frente ao programa em que a pessoa estava.
@@ -142,6 +152,7 @@ impl Engine {
             question: Mutex::default(),
             diary: Mutex::default(),
             running: AtomicBool::new(false),
+            shortcut_problem: Mutex::default(),
             handle: Mutex::default(),
             front: Mutex::default(),
             platform: Mutex::default(),
@@ -218,6 +229,12 @@ fn secrets() -> Result<Arc<dyn SecretStore>, String> {
 }
 
 pub fn provider(config: &Config) -> Result<Arc<dyn ProviderAdapter>, String> {
+    // Para ensaios sem cota: as respostas do modelo vêm de um arquivo.
+    if let Some(file) = std::env::var_os("VEREDA_REPLAY") {
+        let text = std::fs::read_to_string(file).map_err(|e| e.to_string())?;
+        let script = ScriptedAdapter::from_json(ProviderKind::ClaudeCode, &text);
+        return Ok(Arc::new(script.map_err(|e| e.to_string())?));
+    }
     let mut spec = ProviderSpec::new(config.provider.kind.unwrap_or(ProviderKind::ClaudeCode));
     spec.model = config.provider.model.clone();
     spec.base_url = config.provider.base_url.clone();

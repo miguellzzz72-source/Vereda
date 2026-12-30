@@ -57,10 +57,11 @@ impl Shown {
         });
     }
 
-    /// Quem está na frente e quem receberia o ponteiro.
-    fn scene(&self, at: Point) -> Outcome<(Option<WindowIdentity>, Option<WindowIdentity>)> {
+    /// Quem está na frente, e quem receberia o ponteiro em cada ponto.
+    fn scene(&self, points: &[Point]) -> Outcome<Vec<Option<WindowIdentity>>> {
         let front = self.inner.foreground_window()?.map(|w| w.identity);
-        Ok((front, self.inner.window_at(at)?))
+        let under = points.iter().map(|point| self.inner.window_at(*point));
+        std::iter::once(Ok(front)).chain(under).collect()
     }
 }
 
@@ -90,18 +91,20 @@ fn describe(action: &InputAction) -> Option<&'static str> {
 
 impl InputSynth for Shown {
     fn send(&self, action: &InputAction) -> Outcome<()> {
-        let at = action.points().first().copied();
+        let points = action.points();
+        let at = points.first().copied();
         if let Some(label) = describe(action) {
+            // Lida antes de mostrar: o que mudar a partir daqui cancela o gesto.
+            let before = self.scene(&points)?;
             self.show(at, label);
-            // O traço de um desenho segue ponto a ponto, sem pausa.
-            if let Some(at) = at {
-                let before = self.scene(at)?;
+            if at.is_some() {
                 std::thread::sleep(self.glide);
-                if self.scene(at)? != before {
+                if self.scene(&points)? != before {
                     return Err(PlatformError::StaleElement);
                 }
             }
         } else if let InputAction::MovePointer { to } = action {
+            // O traço de um desenho segue ponto a ponto, sem pausa.
             self.show(Some(*to), "Desenhando");
         }
         if matches!(action, InputAction::Press(hotkey) if hotkey.key() == Key::Escape) {
@@ -232,5 +235,150 @@ impl Tabs for Shown {
 impl Permissions for Shown {
     fn permissions(&self) -> PermissionReport {
         self.inner.permissions()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use vereda_domain::{ElementId, ElementState, Exclusions, Rect, Role, SnapshotGeneration};
+    use vereda_platform::fake::{FakeCall, FakeDesktop};
+    use vereda_platform::{MouseButton, Shielded};
+
+    use super::*;
+
+    const APP: WindowId = WindowId(1);
+    const OTHER: WindowId = WindowId(2);
+
+    /// Anota o que foi mostrado e faz algo na tela enquanto o cursor anda.
+    #[derive(Default)]
+    struct Watcher {
+        seen: Mutex<Vec<String>>,
+        meanwhile: Option<Box<dyn Fn() + Send + Sync>>,
+    }
+
+    impl Watcher {
+        fn write(&self, line: impl Into<String>) {
+            self.seen.lock().unwrap().push(line.into());
+        }
+    }
+
+    impl Audience for Watcher {
+        fn show(&self, gesture: Gesture) {
+            self.write(gesture.label);
+            if let Some(act) = &self.meanwhile {
+                act();
+            }
+        }
+
+        fn without_stop_key(&self, press: &mut dyn FnMut()) {
+            self.write("tecla solta");
+            press();
+            self.write("tecla de volta");
+        }
+    }
+
+    fn window(id: WindowId, name: &str) -> WindowInfo {
+        WindowInfo {
+            identity: WindowIdentity {
+                id,
+                process_id: 100 + u32::try_from(id.0).unwrap(),
+                process_name: name.into(),
+            },
+            title: name.into(),
+            bounds: Rect::new(0, 0, 300, 200),
+            minimized: false,
+        }
+    }
+
+    fn desktop() -> FakeDesktop {
+        let save = UiNode {
+            id: ElementId::new(1).unwrap(),
+            role: Role::Button,
+            name: "Salvar".into(),
+            value: None,
+            bounds: Rect::new(10, 10, 80, 20),
+            state: ElementState {
+                enabled: true,
+                focused: true,
+                ..ElementState::default()
+            },
+            capabilities: vec![Capability::Press],
+        };
+        FakeDesktop::new()
+            .with_window(window(APP, "editor.exe"), vec![save])
+            .with_window(window(OTHER, "outro.exe"), Vec::new())
+    }
+
+    fn shown(raw: &FakeDesktop, watcher: Watcher) -> (Shown, Arc<Watcher>) {
+        let watcher = Arc::new(watcher);
+        let inner = Arc::new(Shielded::new(raw.clone(), Exclusions::default()));
+        let audience = Arc::clone(&watcher) as Arc<dyn Audience>;
+        (Shown::new(inner, audience, Duration::ZERO), watcher)
+    }
+
+    fn click() -> InputAction {
+        InputAction::Click {
+            at: Point { x: 20, y: 20 },
+            button: MouseButton::Left,
+            count: 1,
+        }
+    }
+
+    #[test]
+    fn o_cursor_aparece_antes_e_o_clique_acontece() {
+        let raw = desktop();
+        let (platform, watcher) = shown(&raw, Watcher::default());
+        platform.send(&click()).unwrap();
+        assert_eq!(*watcher.seen.lock().unwrap(), ["Clicando"]);
+        assert_eq!(raw.calls(), [FakeCall::Input(click())]);
+    }
+
+    #[test]
+    fn se_algo_cobre_o_alvo_enquanto_o_cursor_anda_o_clique_nao_sai() {
+        let raw = desktop();
+        let behind = raw.clone();
+        let watcher = Watcher {
+            meanwhile: Some(Box::new(move || behind.pin_on_top(OTHER))),
+            ..Watcher::default()
+        };
+        let (platform, _) = shown(&raw, watcher);
+        let refused = platform.send(&click()).unwrap_err();
+        assert_eq!(refused, PlatformError::StaleElement);
+        // Nada chegou ao sistema: a ação pode ser tentada de novo.
+        assert!(refused.is_before_dispatch());
+        assert!(raw.calls().is_empty());
+    }
+
+    #[test]
+    fn o_esc_do_agente_nao_para_o_proprio_agente() {
+        let raw = desktop();
+        let (platform, watcher) = shown(&raw, Watcher::default());
+        let escape = InputAction::Press("escape".parse().unwrap());
+        platform.send(&escape).unwrap();
+        let seen = watcher.seen.lock().unwrap();
+        assert_eq!(*seen, ["Usando um atalho", "tecla solta", "tecla de volta"]);
+        assert_eq!(raw.calls(), [FakeCall::Input(escape)]);
+    }
+
+    #[test]
+    fn apertar_um_botao_diz_o_nome_dele() {
+        let raw = desktop();
+        let (platform, watcher) = shown(&raw, Watcher::default());
+        let handle = ElementHandle {
+            window: APP,
+            generation: SnapshotGeneration(1),
+            id: ElementId::new(1).unwrap(),
+        };
+        platform.invoke(&handle, &ElementAction::Press).unwrap();
+        assert_eq!(*watcher.seen.lock().unwrap(), ["Clicando em “Salvar”"]);
+    }
+
+    #[test]
+    fn nome_longo_ou_vazio_nao_estraga_a_legenda() {
+        assert_eq!(quoted("Clicando", "  "), "Clicando");
+        let long = quoted("Clicando", &"a".repeat(90));
+        assert!(long.chars().count() < 50, "{long}");
     }
 }
