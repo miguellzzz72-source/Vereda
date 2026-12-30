@@ -15,6 +15,7 @@
 mod bounded;
 mod capture;
 mod clipboard;
+mod confirm;
 mod desktop;
 mod dpi;
 mod failure;
@@ -30,6 +31,7 @@ mod secrets;
 mod uia;
 mod window;
 
+pub use confirm::confirm;
 pub use desktop::WindowsDesktop;
 pub use input::INPUT_TAG;
 pub use layer::{Part, clear_glass, make_layer, shape_layer};

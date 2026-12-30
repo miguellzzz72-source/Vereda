@@ -229,12 +229,12 @@ fn desktop(_: &Config) -> Result<Arc<dyn DesktopPlatform>, String> {
 }
 
 #[cfg(windows)]
-fn secrets() -> Result<Arc<dyn SecretStore>, String> {
+pub fn secrets() -> Result<Arc<dyn SecretStore>, String> {
     Ok(Arc::new(vereda_platform_windows::CredentialStore::default()))
 }
 
 #[cfg(not(windows))]
-fn secrets() -> Result<Arc<dyn SecretStore>, String> {
+pub fn secrets() -> Result<Arc<dyn SecretStore>, String> {
     Err("este sistema ainda não é suportado".into())
 }
 

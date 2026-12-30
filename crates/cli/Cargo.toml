@@ -14,16 +14,21 @@ path = "src/main.rs"
 [dependencies]
 vereda-domain.workspace = true
 vereda-config.workspace = true
+vereda-mcp.workspace = true
 vereda-platform.workspace = true
 vereda-policy.workspace = true
 vereda-providers.workspace = true
 vereda-orchestrator.workspace = true
 vereda-voice.workspace = true
 async-trait = "0.1"
+getrandom = "0.4"
 clap = { version = "4", features = ["derive"] }
+reqwest = { version = "0.13", default-features = false, features = ["http2", "native-tls", "system-proxy"] }
 serde.workspace = true
 serde_json.workspace = true
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+tokio = { version = "1", features = ["macros", "process", "rt-multi-thread", "signal", "sync", "time"] }
+tempfile.workspace = true
+url.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 vereda-platform-windows.workspace = true

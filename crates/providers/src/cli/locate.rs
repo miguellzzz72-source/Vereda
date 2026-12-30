@@ -33,6 +33,7 @@ fn usual_folders() -> Vec<PathBuf> {
         base.map(join).unwrap_or_default()
     };
     let mut folders = under("APPDATA", &["npm"]);
+    folders.extend(under("LOCALAPPDATA", &["Kiro-Cli"]));
     for home in ["USERPROFILE", "HOME"] {
         folders.extend(under(
             home,

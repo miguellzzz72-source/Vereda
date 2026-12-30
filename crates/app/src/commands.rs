@@ -8,7 +8,7 @@ use vereda_config::Config;
 use vereda_domain::ProviderKind;
 
 use crate::engine::{Engine, Entry, lock, provider};
-use crate::{keys, updates, voice, windows};
+use crate::{keys, own_key, updates, voice, windows};
 
 const MAX_REQUEST: usize = 8_000;
 
@@ -92,16 +92,21 @@ pub fn save_config(
     engine: State<'_, Engine>,
     config: Config,
 ) -> Result<(), String> {
+    apply(&app, &engine, config)
+}
+
+/// Confere, grava e faz valer uma configuração.
+pub fn apply(app: &AppHandle, engine: &Engine, config: Config) -> Result<(), String> {
     let shared = &engine.shared;
     if let Some(error) = &shared.config_error {
         return Err(format!("não vou sobrescrever sua configuração: {error}"));
     }
     config.validate().map_err(|e| e.to_string())?;
     let before = lock(&shared.config).clone();
-    keys::change_talk(&app, before.hotkeys.talk, config.hotkeys.talk)?;
+    keys::change_talk(app, before.hotkeys.talk, config.hotkeys.talk)?;
     if let Err(error) = shared.store.save(&config) {
         // Sem gravar, volta a valer o atalho antigo.
-        let _ = keys::change_talk(&app, config.hotkeys.talk, before.hotkeys.talk);
+        let _ = keys::change_talk(app, config.hotkeys.talk, before.hotkeys.talk);
         return Err(error.to_string());
     }
     *lock(&shared.config) = config.clone();
@@ -121,7 +126,7 @@ pub fn save_config(
     if !same_engine {
         engine.reload();
     }
-    Ok(())
+    own_key::forget_unused(&before.provider, &config.provider)
 }
 
 #[derive(Serialize)]
@@ -130,16 +135,20 @@ pub struct Availability {
     problem: Option<String>,
 }
 
-/// Confere as CLIs instaladas, sem gastar cota do modelo.
+/// Confere as CLIs instaladas e o serviço com chave própria em uso, sem gastar cota do
+/// modelo.
 #[tauri::command]
 pub async fn providers(engine: State<'_, Engine>) -> Result<Vec<Availability>, String> {
     let config = lock(&engine.shared.config).clone();
     let mut found = Vec::new();
-    for kind in [
+    let own_key = config.provider.kind.filter(|kind| kind.uses_api_key());
+    let installed = [
         ProviderKind::ClaudeCode,
         ProviderKind::Codex,
         ProviderKind::OpenCode,
-    ] {
+        ProviderKind::Kiro,
+    ];
+    for kind in installed.into_iter().chain(own_key) {
         let mut config = config.clone();
         if config.provider.kind != Some(kind) {
             config.provider = vereda_config::ProviderSettings {

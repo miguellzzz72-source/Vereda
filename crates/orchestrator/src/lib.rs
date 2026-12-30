@@ -33,5 +33,6 @@ pub use bus::{Held, RunHandle, StatusPublisher, SteerError};
 pub use compact::{CompactError, Compactor, ExtractiveCompactor, ModelCompactor};
 pub use consent::{ConsentPrompt, ConsentView};
 pub use outcome::{Failure, Outcome, RunReport, TaskReport};
+pub use prompt::{ArgDoc, TOOLS, ToolDoc};
 pub use session::{Session, SessionParts, SessionSettings};
 pub use state::{IllegalTransition, RunState};

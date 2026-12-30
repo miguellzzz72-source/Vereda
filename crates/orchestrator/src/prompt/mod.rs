@@ -6,6 +6,8 @@
 
 mod tools;
 
+pub use tools::{ArgDoc, TOOLS, ToolDoc};
+
 use vereda_config::PrivacySettings;
 use vereda_domain::{UiSnapshot, WindowIdentity, WindowInfo};
 

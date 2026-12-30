@@ -23,6 +23,7 @@ vereda-config = { path = "crates/config" }
 vereda-platform = { path = "crates/platform" }
 vereda-policy = { path = "crates/policy" }
 vereda-stream = { path = "crates/stream" }
+vereda-mcp = { path = "crates/mcp" }
 vereda-orchestrator = { path = "crates/orchestrator" }
 vereda-tools = { path = "crates/tools" }
 vereda-providers = { path = "crates/providers" }

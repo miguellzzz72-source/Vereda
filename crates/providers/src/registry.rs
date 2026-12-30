@@ -72,6 +72,7 @@ impl ProviderRegistry {
         registry.register(ProviderKind::ClaudeCode, Arc::new(cli::claude::build));
         registry.register(ProviderKind::Codex, Arc::new(cli::codex::build));
         registry.register(ProviderKind::OpenCode, Arc::new(cli::opencode::build));
+        registry.register(ProviderKind::Kiro, Arc::new(cli::kiro::build));
         registry.register(ProviderKind::Anthropic, Arc::new(api::anthropic::build));
         registry.register(ProviderKind::OpenAiCompatible, Arc::new(api::openai::build));
         registry.register(ProviderKind::Gemini, Arc::new(api::gemini::build));

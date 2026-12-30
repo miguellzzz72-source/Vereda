@@ -36,6 +36,17 @@ pub fn secrets() -> Result<Arc<dyn SecretStore>, String> {
     Err("o cofre de segredos deste sistema ainda não existe".into())
 }
 
+/// Pergunta à pessoa em uma janela do sistema. `false` se ela negar.
+#[cfg(windows)]
+pub fn confirm(question: &str) -> bool {
+    vereda_platform_windows::confirm("Vereda", question)
+}
+
+#[cfg(not(windows))]
+pub fn confirm(_: &str) -> bool {
+    false
+}
+
 /// Traz para a frente a janela do programa pedido.
 pub fn focus_app(platform: &dyn DesktopPlatform, app: &str) -> Result<(), String> {
     let wanted = Exclusions::empty().with_app(app);

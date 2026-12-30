@@ -15,6 +15,7 @@ mod active;
 mod adapter;
 mod api;
 mod cli;
+mod discover;
 mod error;
 mod fake;
 mod fallback;
@@ -28,6 +29,7 @@ mod turn;
 mod warm;
 
 pub use adapter::ProviderAdapter;
+pub use discover::{Discovery, Support, discover};
 pub use error::{IsolationBreach, ProviderError, TimeoutPhase};
 pub use fake::{ScriptStep, ScriptedAdapter, ScriptedTurn};
 pub use fallback::FallbackAdapter;

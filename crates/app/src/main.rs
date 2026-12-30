@@ -4,6 +4,7 @@
 mod commands;
 mod engine;
 mod keys;
+mod own_key;
 mod shown;
 mod stage;
 mod updates;
@@ -67,6 +68,7 @@ fn main() {
             commands::overview,
             commands::save_config,
             commands::providers,
+            own_key::use_own_key,
             commands::listen,
             commands::stop_listening,
             commands::voice_state,

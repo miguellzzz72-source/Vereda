@@ -10,7 +10,7 @@ use vereda_domain::{ModelId, ProviderKind};
 use vereda_orchestrator::gate::ExecutionGate;
 use vereda_orchestrator::{ExtractiveCompactor, Outcome, Session, SessionParts, SessionSettings};
 use vereda_policy::{RuleSet, consent_channel};
-use vereda_providers::{ProviderAdapter, ProviderRegistry, ProviderSpec, ScriptedAdapter};
+use vereda_providers::{ProviderAdapter, ProviderRegistry, ProviderSpec, ScriptedAdapter, Support};
 
 use crate::desktop;
 use crate::terminal::{Printer, TerminalConsent};
@@ -19,7 +19,7 @@ use crate::terminal::{Printer, TerminalConsent};
 pub struct RunArgs {
     /// O que fazer, em linguagem comum.
     request: String,
-    /// claude_code, codex, open_code, anthropic, open_ai_compatible ou gemini.
+    /// claude_code, codex, open_code, kiro, anthropic, open_ai_compatible ou gemini.
     #[arg(long)]
     provider: Option<String>,
     #[arg(long)]
@@ -49,9 +49,13 @@ fn config_path() -> Result<PathBuf, String> {
     Ok(base.join("Vereda").join("config.json"))
 }
 
-fn load_config(args: &RunArgs) -> Result<Config, String> {
+pub fn saved_config() -> Result<Config, String> {
     let loaded = ConfigStore::new(config_path()?).load();
-    let mut config = loaded.map_err(|e| e.to_string())?.config;
+    Ok(loaded.map_err(|e| e.to_string())?.config)
+}
+
+fn load_config(args: &RunArgs) -> Result<Config, String> {
+    let mut config = saved_config()?;
     if let Some(name) = &args.provider {
         let kind: ProviderKind = serde_json::from_value(name.as_str().into())
             .map_err(|_| format!("provedor desconhecido: {name}"))?;
@@ -141,6 +145,35 @@ pub fn uia_dump(only_app: Option<&str>) -> Result<bool, String> {
     Ok(true)
 }
 
+/// Nomes de variáveis de ambiente com chaves de API. Só se diz se existem.
+const KEYS: &[&str] = &[
+    "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "GEMINI_API_KEY",
+    "XAI_API_KEY",
+];
+
+pub fn discover() -> bool {
+    let found = vereda_providers::discover();
+    for one in &found {
+        let place = match &one.executable {
+            Some(path) => path.display().to_string(),
+            None => "não instalada".to_owned(),
+        };
+        let use_it = match one.support {
+            Support::Yes => String::new(),
+            Support::No(why) => format!("  (não uso: {why})"),
+        };
+        println!("{:<12} {place}{use_it}", one.name);
+    }
+    for key in KEYS.iter().filter(|key| std::env::var_os(key).is_some()) {
+        println!("{key} está definida, mas não é usada sozinha");
+    }
+    found
+        .iter()
+        .any(|one| one.executable.is_some() && one.support == Support::Yes)
+}
+
 pub async fn providers() -> Result<bool, String> {
     let registry = ProviderRegistry::standard(desktop::secrets()?);
     let mut any = false;
@@ -148,6 +181,7 @@ pub async fn providers() -> Result<bool, String> {
         ProviderKind::ClaudeCode,
         ProviderKind::Codex,
         ProviderKind::OpenCode,
+        ProviderKind::Kiro,
     ] {
         let state = match registry.build(&ProviderSpec::new(kind)) {
             Ok(adapter) => {

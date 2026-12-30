@@ -2,8 +2,17 @@
 const root = $("companion");
 let recording = false, data = null, view = new URLSearchParams(location.search).get("janela") || "diary", chosenId = null, known = null, voice = null, update = null, problem = "";
 const nest = (level, pose = "idle") => `<canvas class="px oven" data-pose="${pose}" data-nest="${level}" role="img" aria-label="Ninho em construção"></canvas>`;
-const PROVIDERS = { claude_code: "Claude Code", codex: "Codex", open_code: "OpenCode" };
-const providerOf = () => PROVIDERS[data.config.provider.kind] || "Claude Code";
+const PROVIDERS = { claude_code: "Claude Code", codex: "Codex", open_code: "OpenCode", kiro: "Kiro" };
+// Serviços com chave própria. Os sem endereço usam o oficial, que o app já conhece.
+const SERVICES = {
+  anthropic: { name: "Anthropic", kind: "anthropic" }, openai: { name: "OpenAI", kind: "open_ai_compatible", address: "https://api.openai.com/v1" },
+  gemini: { name: "Gemini", kind: "gemini" }, xai: { name: "xAI", kind: "open_ai_compatible", address: "https://api.x.ai/v1" },
+  openrouter: { name: "OpenRouter", kind: "open_ai_compatible", address: "https://openrouter.ai/api/v1" },
+  local: { name: "Modelo neste computador", kind: "open_ai_compatible", address: "http://127.0.0.1:11434/v1" }, other: { name: "Outro endereço", kind: "open_ai_compatible" },
+};
+const serviceOf = (p) => { const all = Object.entries(SERVICES); return (all.find(([, s]) => s.kind === p.kind && (s.address || null) === p.base_url) || all.find(([, s]) => s.kind === p.kind) || [null])[0]; };
+let keyForm = null; // O formulário da chave enquanto está aberto.
+const providerOf = () => { const p = data.config.provider; return PROVIDERS[p.kind] || SERVICES[serviceOf(p)]?.name || "Claude Code"; };
 const keyCaps = (keys) => `<span>${keys.split("+").map((k) => `<kbd>${{ ctrl: "Ctrl", alt: "Alt", shift: "Shift", meta: "Win", space: "Espaço", escape: "Esc", enter: "Enter", tab: "Tab", delete: "Delete", insert: "Insert", home: "Home", end: "End", pageup: "Page Up", pagedown: "Page Down", up: "↑", down: "↓", left: "←", right: "→" }[k] || esc(k.toUpperCase())}</kbd>`).join(" ")}</span>`;
 
 function side() {
@@ -34,11 +43,28 @@ const toggle = (name, path) => `<button class="switch" type="button" role="switc
 const choice = (path, options) => `<div class="seg">${Object.entries(options).map(([v, l]) => `<button type="button" aria-pressed="${read(path) === v}" data-set="${path}" data-value="${v}">${l}</button>`).join("")}</div>`;
 function providerRows() {
   if (!known) return '<p class="set">Conferindo o que está instalado…</p>';
-  return known.map((p) => {
+  return known.filter((p) => PROVIDERS[p.kind]).map((p) => {
     const mine = (data.config.provider.kind || "claude_code") === p.kind;
     const act = mine ? '<span class="fixed">Em uso</span>' : `<button class="quiet" type="button" data-provider="${p.kind}" ${p.problem ? "disabled" : ""}>Usar este</button>`;
     return setRow(PROVIDERS[p.kind], p.problem ? esc(p.problem) : "Instalado e com conta conectada.", act);
-  }).join("");
+  }).join("") + ownRow();
+}
+function ownRow() {
+  const now = data.config.provider, using = serviceOf(now), problem = known.find((p) => !PROVIDERS[p.kind])?.problem;
+  if (!keyForm) return setRow("Chave própria", using ? esc(problem || `${SERVICES[using].name}, modelo ${now.model}.`) : "Pague por uso, direto com o serviço. Ou use um modelo que roda neste computador.", `<button class="quiet" type="button" data-own="open">${using ? "Mudar" : "Usar uma chave"}</button>`);
+  const saved = using === keyForm.service && now.api_key_ref && (now.base_url || "") === (SERVICES[keyForm.service].address || keyForm.address || "");
+  const field = (name, label, attrs) => `<label>${label}<input name="${name}" value="${esc(keyForm[name])}" autocomplete="off" spellcheck="false" ${attrs} ${keyForm.busy ? "disabled" : ""}></label>`;
+  return `<form class="own" id="own"><label>Serviço<select name="service" ${keyForm.busy ? "disabled" : ""}>${Object.entries(SERVICES).map(([id, s]) => `<option value="${id}" ${id === keyForm.service ? "selected" : ""}>${s.name}</option>`).join("")}</select></label>
+    ${keyForm.service === "other" ? field("address", "Endereço", 'type="url" required placeholder="https://servidor/v1"') : ""}${field("model", "Modelo", 'required placeholder="O nome que o serviço dá a ele"')}
+    ${field("key", "Chave", `type="password" placeholder="${saved ? "Já guardada. Cole outra para trocar" : keyForm.service === "local" ? "Não precisa" : "Cole aqui"}"`)}
+    <p>${keyForm.problem ? `<strong>${esc(keyForm.problem)}</strong>` : "A chave fica no cofre do sistema e só vai para o serviço escolhido."}</p>
+    <div><button class="primary" type="submit" ${keyForm.busy ? "disabled" : ""}>${keyForm.busy ? "Conferindo…" : "Conferir e usar"}</button><button class="quiet" type="button" data-own="close">Cancelar</button></div></form>`;
+}
+async function useOwn() {
+  const { service, model, key } = keyForm, { kind, address } = SERVICES[service], form = keyForm;
+  keyForm.busy = true; keyForm.problem = ""; paintView(true);
+  try { await invoke("use_own_key", { kind, model, key, address: address || (service === "other" ? keyForm.address : null) }); keyForm = null; known = await invoke("providers"); await refresh(); }
+  catch (error) { form.busy = false; form.problem = String(error); paintView(true); }
 }
 const mb = (bytes) => Math.round(bytes / 1048576);
 function voiceRows() {
@@ -72,7 +98,7 @@ function settings() {
     ${setRow("Os textos e botões da janela", "Sem isto, ele não sabe onde agir.", toggle("Textos da janela", "privacy.send_ui_tree"))}
     ${setRow("Capturas da tela", "Ajudam em desenho, jogos e páginas sem texto.", toggle("Capturas da tela", "privacy.send_screenshots"))}
     ${setRow("Gerenciadores de senha", "Ele não lê, não fotografa e não digita neles.", toggle("Bloquear gerenciadores de senha", "privacy.block_password_managers"))}
-    <h2>Quem pensa</h2><p>Usa a assinatura que você já tem.</p>${providerRows()}
+    <h2>Quem pensa</h2><p>Use a assinatura que você já tem, ou uma chave própria.</p>${providerRows()}
     <h2>Voz</h2><p>Você fala e ele escreve o pedido. O som é entendido aqui mesmo e não é guardado.</p>${voiceRows()}
     <h2>Jeito de agir</h2><p>Mais calma ajuda em computadores e programas lentos.</p>
     ${setRow("Ritmo", "Quanto esperar a tela assentar entre um gesto e outro.", choice("latency", { instant: "Instantâneo", balanced: "Equilibrado", careful: "Cuidadoso" }))}
@@ -130,6 +156,7 @@ async function save(change) {
 
 root.addEventListener("submit", (e) => {
   e.preventDefault();
+  if (e.target.id === "own") return useOwn();
   const input = e.target.querySelector("input"), text = input.value.trim(); if (!text) return;
   chosenId = null; input.value = ""; invoke("ask", { text }).catch(fail);
 });
@@ -141,6 +168,7 @@ root.addEventListener("click", (e) => {
   else if (d.toggle) save((c) => { const keys = d.toggle.split("."), last = keys.pop(), o = keys.reduce((x, k) => x[k], c); o[last] = !o[last]; }).catch(fail);
   else if (d.set) save((c) => { const keys = d.set.split("."), last = keys.pop(); keys.reduce((x, k) => x[k], c)[last] = d.value; }).catch(fail);
   else if (d.provider) save((c) => { c.provider = { kind: d.provider, model: null, base_url: null, api_key_ref: null }; }).catch(fail);
+  else if (d.own) { const now = data.config.provider; keyForm = d.own === "open" ? { service: serviceOf(now) || "anthropic", model: (serviceOf(now) && now.model) || "", address: now.base_url || "", key: "", problem: "" } : null; paintView(true); }
   else if (d.voice) invoke(d.voice).then(async () => { voice = await invoke("voice_state"); paintView(true); }).catch((error) => { problem = String(error); paintView(true); });
   else if (d.update) invoke(d.update).catch((error) => { problem = String(error); paintView(true); });
   else if ("record" in d) { recording = !recording; paintView(true); }
@@ -162,7 +190,9 @@ addEventListener("keydown", (e) => {
   keys ? save((c) => { c.hotkeys.talk = keys; }).catch(fail) : paintView(true);
 }, true);
 const wear = (who) => { chosen = who; localStorage.setItem("mascote", who); };
+root.addEventListener("input", (e) => { if (keyForm && e.target.form?.id === "own") keyForm[e.target.name] = e.target.value; });
 root.addEventListener("change", (e) => {
+  if (keyForm && e.target.name === "service") { keyForm.key = ""; keyForm.problem = ""; return paintView(true); }
   if (e.target.id === "mics") return save((c) => { c.speech.microphone = e.target.value || null; }).catch(fail);
   if (e.target.id !== "mascots") return;
   if (e.target.value !== "minha") return wear(e.target.value);

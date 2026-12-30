@@ -1,6 +1,6 @@
 //! CLIs de programação usadas como meros geradores de texto.
 //!
-//! As três rodam com a própria conta do usuário, sem ferramentas, sem MCP e sem ajustes,
+//! Todas rodam com a própria conta do usuário, sem ferramentas, sem MCP e sem ajustes,
 //! instruções ou ganchos dele, numa pasta privada e vazia, com o ambiente reduzido ao
 //! necessário. O isolamento é pedido na linha de comando e conferido no que a CLI responde:
 //! sem confirmação, a sessão é derrubada.
@@ -8,7 +8,8 @@
 pub(crate) mod claude;
 pub(crate) mod codex;
 mod codex_isolation;
-mod locate;
+pub(crate) mod kiro;
+pub(crate) mod locate;
 pub(crate) mod opencode;
 mod process;
 #[cfg(test)]

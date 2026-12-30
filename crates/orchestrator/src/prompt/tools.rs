@@ -7,18 +7,22 @@ use std::fmt::Write;
 
 use vereda_domain::ToolName;
 
-pub(crate) struct ArgDoc {
-    pub(crate) name: &'static str,
-    pub(crate) required: bool,
-    pub(crate) about: &'static str,
+/// Um argumento, como o modelo o vê.
+#[derive(Debug)]
+pub struct ArgDoc {
+    pub name: &'static str,
+    pub required: bool,
+    pub about: &'static str,
 }
 
-pub(crate) struct ToolDoc {
-    pub(crate) tool: ToolName,
-    pub(crate) about: &'static str,
-    pub(crate) args: &'static [ArgDoc],
+/// Uma ferramenta, como o modelo a vê.
+#[derive(Debug)]
+pub struct ToolDoc {
+    pub tool: ToolName,
+    pub about: &'static str,
+    pub args: &'static [ArgDoc],
     /// Argumentos completos e válidos; o primeiro aparece no prompt.
-    pub(crate) examples: &'static [&'static str],
+    pub examples: &'static [&'static str],
 }
 
 const fn must(name: &'static str, about: &'static str) -> ArgDoc {
@@ -40,7 +44,8 @@ const fn may(name: &'static str, about: &'static str) -> ArgDoc {
 const ELEMENT: &str = "elemento da TELA, como \"e12\"";
 const POINT: &str = "ponto da tela, {\"x\":0,\"y\":0}; só quando não há elemento";
 
-pub(crate) const TOOLS: &[ToolDoc] = &[
+/// Todas as ferramentas.
+pub const TOOLS: &[ToolDoc] = &[
     ToolDoc {
         tool: ToolName::Click,
         about: "Clica. Informe `on` ou `at`, nunca os dois.",

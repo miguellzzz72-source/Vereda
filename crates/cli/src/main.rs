@@ -2,7 +2,10 @@
 
 mod arena;
 mod desktop;
+mod mcp;
+mod net;
 mod run;
+mod snap;
 mod terminal;
 mod voice;
 
@@ -28,7 +31,17 @@ enum Command {
         only_app: Option<String>,
     },
     /// Confere quais CLIs logadas estão prontas, sem gastar cota do modelo.
-    Providers,
+    Providers {
+        /// Lista todas as CLIs conhecidas que estão instaladas, usáveis ou não, sem rodá-las.
+        #[arg(long)]
+        discover: bool,
+    },
+    /// Atende outro agente por MCP: ele pede, e as confirmações aparecem para você.
+    Mcp(mcp::McpArgs),
+    /// Vê se dá para chegar aos serviços usados, sem mandar conta nem chave.
+    NetCheck,
+    /// Fotografa a interface em PNG, sem abrir o app.
+    Snap(snap::SnapArgs),
     /// Repete tarefas gravadas e cobra acerto e tempo, sem modelo e sem tela.
     Arena(arena::ArenaArgs),
     /// Transcreve um WAV (16 bits, mono, 16 kHz) com o modelo local.
@@ -42,7 +55,11 @@ async fn main() -> ExitCode {
     let result = match Cli::parse().command {
         Command::Run(args) => run::run(args).await,
         Command::UiaDump { only_app } => run::uia_dump(only_app.as_deref()),
-        Command::Providers => run::providers().await,
+        Command::Providers { discover: true } => Ok(run::discover()),
+        Command::Providers { discover: false } => run::providers().await,
+        Command::Mcp(args) => mcp::serve(args).await,
+        Command::NetCheck => net::check().await,
+        Command::Snap(args) => snap::run(args).await,
         Command::Arena(args) => arena::run(args).await,
         Command::TestStt(args) => voice::stt(&args),
         Command::TestMic(args) => voice::mic(&args),

@@ -313,7 +313,6 @@ fn familias_adiadas_devolvem_erro_tipado() {
         ProviderKind::Antigravity,
         ProviderKind::Cursor,
         ProviderKind::Grok,
-        ProviderKind::Kiro,
         ProviderKind::Pi,
         ProviderKind::Freebuff,
     ] {

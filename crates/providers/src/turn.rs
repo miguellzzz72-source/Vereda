@@ -94,6 +94,11 @@ impl Screenshot {
         self.format
     }
 
+    /// A imagem codificada, como chegou.
+    pub fn bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+
     pub(crate) fn base64(&self) -> String {
         use base64::Engine;
         base64::engine::general_purpose::STANDARD.encode(&self.bytes)

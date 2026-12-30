@@ -9,7 +9,7 @@ body { background: var(--page); }
 .warn { margin-bottom: 22px; padding: 12px 16px; border-radius: 10px; background: var(--clay-soft); }
 .answer { margin: 14px 0 0; font: 400 19px/1.5 var(--serif); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .quiet.on { background: none; color: var(--good); cursor: default; }
-.set select { height: 34px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--control); }
+.set select, .own select { height: 34px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--control); }
 .page { user-select: text; }
 .hello li span:last-child { flex: none; }
 
@@ -24,3 +24,4 @@ body { background: var(--page); }
 .write .primary:hover { background: #e58d6f; }
 .empty { grid-column: 1 / -1; }
 .empty + div:empty { display: none; }
+.primary:disabled, .quiet:disabled { opacity: .5; cursor: default; }
