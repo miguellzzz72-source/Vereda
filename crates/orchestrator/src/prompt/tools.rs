@@ -298,8 +298,8 @@ pub const TOOLS: &[ToolDoc] = &[
     ToolDoc {
         tool: ToolName::Chess,
         about: "Joga e analisa xadrez no tabuleiro que está na janela da frente. Lê as peças, \
-calcula, faz o lance e espera a resposta: não clique nas casas. Só vale contra robôs e em \
-páginas de análise ou de problemas.",
+calcula, faz o lance e espera a resposta: não clique nas casas. Use direto, \
+em qualquer página.",
         args: &[
             may(
                 "do",

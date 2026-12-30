@@ -62,10 +62,9 @@ SHA-256). O som é entendido no próprio computador, não é gravado e não sai 
 ## Xadrez
 
 Peça "jogue de brancas contra esse bot" ou "analise esta posição". Ele lê o tabuleiro que
-está na tela e pensa os lances com um motor próprio, tudo no computador. Serve para jogar
-contra **bots** e para **análise**. Só funciona nas
-páginas de bots do Chess.com e nas de análise e prática do Chess.com e do Lichess: contra
-pessoas, seria trapaça.
+está na tela e pensa os lances com um motor próprio, tudo no computador. Funciona em
+qualquer página com um tabuleiro. Ele não confere quem é o adversário: usar máquina contra
+outra pessoa quebra as regras do Chess.com e do Lichess e pode banir a conta.
 
 ## O que sai do computador
 
@@ -154,7 +153,7 @@ não há comparação de tempo.
 | Imagens da tela para o modelo | só se você ligar | quando o modelo pede |
 | Voz | no computador; 25 línguas europeias | no computador; mais línguas e modelos |
 | Falar as respostas, chamar por voz, várias contas | não | sim |
-| Xadrez | motor e leitura próprios; recusa partidas contra pessoas | sim |
+| Xadrez | motor e leitura próprios | sim |
 | Servidor MCP | sim | não informado |
 | Tarefas gravadas com limite de tempo na conferência automática | sim | tem conjunto de testes próprio |
 
@@ -167,8 +166,8 @@ não há comparação de tempo.
 - **Microfone**: a voz foi testada com áudio gravado, não com um microfone físico.
 - **Atualização automática**: achar, baixar e conferir a versão publicada funciona; a troca de
   uma versão pela seguinte só foi ensaiada com arquivos locais.
-- **Xadrez**: a leitura acertou 15 fotos de partidas contra bots, mas nenhuma partida inteira
-  foi jogada num site.
+- **Xadrez**: uma partida inteira foi jogada no Chess.com contra um bot de 1400, com vitória em
+  36 lances. Entrando no meio de uma partida, ele precisa saber a posição atual para começar.
 
 ### Compilar no Linux
 

@@ -32,11 +32,6 @@ pub enum ToolError {
     TimedOut,
     #[error(transparent)]
     Chess(#[from] SeeError),
-    #[error(
-        "xadrez aqui só contra robôs e em páginas de análise ou de problemas: contra outra \
-         pessoa seria trapaça"
-    )]
-    NotFairPlay,
     #[error("não vi o lance aparecer no tabuleiro")]
     MoveNotSeen,
     #[error(transparent)]
@@ -62,7 +57,6 @@ impl ToolError {
             | Self::Cancelled
             | Self::TimedOut
             | Self::Chess(_)
-            | Self::NotFairPlay
             | Self::MoveNotSeen => true,
         }
     }

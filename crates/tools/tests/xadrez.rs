@@ -63,6 +63,8 @@ struct Site {
     robot: Robot,
     /// Olhadas até ele responder.
     thinking: u32,
+    /// Olhadas em que a festa do fim da partida cobre o tabuleiro.
+    party: u32,
 }
 
 /// Como o robô escolhe. `None` é quando ele não responde.
@@ -76,6 +78,9 @@ fn moves(text: &str) -> Vec<Move> {
 
 fn frame(site: &Site) -> Frame {
     let mut page = page(&GREEN, &site.position, site.bottom);
+    if site.party > 0 && site.position.status() == Status::Checkmate {
+        page.rgba.fill(255);
+    }
     if let Some(mv) = site.promoting {
         // O menu cobre a casa de chegada e as três seguintes.
         let (x, y) = drawn::center(&GREEN, mv.to, site.bottom);
@@ -127,6 +132,9 @@ impl Site {
     }
 
     fn time_passes(&mut self) {
+        if self.position.status() == Status::Checkmate {
+            self.party = self.party.saturating_sub(1);
+        }
         if self.position.turn() == self.bottom {
             return;
         }
@@ -181,6 +189,7 @@ fn new_game(bottom: Color, replies: &str) -> Site {
         promoting: None,
         robot: Box::new(move |_| replies.next()),
         thinking: 1,
+        party: 0,
     }
 }
 
@@ -236,21 +245,14 @@ fn analisa_sem_clicar() {
     assert_eq!(clicks(&desktop), 0);
 }
 
-/// Contra gente seria trapaça, mesmo que a página mostre outro endereço em outro lugar.
+/// O endereço não importa: basta haver um tabuleiro na tela.
 #[test]
-fn recusa_partidas_contra_pessoas() {
-    for address in [
-        "chess.com/play/online",
-        "chess.com/game/live/123",
-        "lichess.org/abcdefgh",
-        "chess.com.exemplo.net/play/computer",
-        "",
-    ] {
+fn joga_em_qualquer_pagina() {
+    for address in ["", "exemplo.net/tabuleiro"] {
         let desktop = browser(address, new_game(Color::White, "e7e5"));
-        let done = play(&desktop, &Host::default(), "{}");
-        assert_eq!(done.error, Some(ToolError::NotFairPlay), "{address}");
-        assert_eq!(done.delivery, Delivery::NotSent);
-        assert!(desktop.calls().is_empty(), "{address}");
+        let done = play(&desktop, &Host::default(), r#"{"move":"e2e4"}"#);
+        assert_eq!(done.error, None, "{address}");
+        assert_eq!(clicks(&desktop), 2, "{address}");
     }
 }
 
@@ -297,6 +299,20 @@ fn joga_uma_partida_inteira_ate_o_mate() {
             break;
         }
     }
+    assert!(said.contains("Xeque-mate: ganhamos!"), "{said}");
+}
+
+/// No Chess.com, a comemoração do fim cobre o tabuleiro por alguns segundos.
+#[test]
+fn reconhece_o_mate_depois_da_comemoracao() {
+    let fen = "7k/8/6K1/8/8/8/8/R7 w - - 0 1";
+    let mut site = new_game(Color::White, "");
+    site.position = Position::from_fen(fen).unwrap();
+    site.party = 30;
+    let desktop = browser(BOTS, site);
+    let args = format!(r#"{{"move":"a1a8","fen":"{fen}","bottom":"white"}}"#);
+    let done = play(&desktop, &Host::default(), &args);
+    let said = done.output.unwrap_or_else(|| panic!("{:?}", done.error));
     assert!(said.contains("Xeque-mate: ganhamos!"), "{said}");
 }
 

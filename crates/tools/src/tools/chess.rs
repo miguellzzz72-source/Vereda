@@ -9,9 +9,9 @@ use std::time::Duration;
 use serde::Deserialize;
 use vereda_chess::{
     Change, Color, Effort, Game, Image, Kind, Move, Position, SeeError, Square, Status, Thought,
-    Venue, think,
+    think,
 };
-use vereda_domain::{Evidence, Point, Role, ToolName, UiSnapshot};
+use vereda_domain::{Evidence, Point, ToolName};
 use vereda_platform::{CaptureTarget, InputAction, MouseButton};
 
 use crate::args::require;
@@ -24,6 +24,10 @@ use crate::observed::Outcome;
 const GLANCE: Duration = Duration::from_millis(300);
 /// Um tabuleiro parado se lê na primeira; uma animação precisa de algumas.
 const TRIES: u32 = 8;
+/// Quanto esperar o próprio lance aparecer.
+const OWN_GLANCES: u32 = TRIES * 2;
+/// Quando o lance acaba a partida, a comemoração do site cobre o tabuleiro por segundos.
+const LAST_GLANCES: u32 = 60;
 /// Quanto esperar o outro lado jogar.
 const REPLY_GLANCES: u32 = 100;
 /// O site desenha as opções de promoção depois do clique.
@@ -89,7 +93,6 @@ impl ToolHandler for Chess {
 
     fn run(&self, context: &ToolContext<'_>) -> Result<Outcome, ToolError> {
         context.require_front()?;
-        allowed(&context.read_tree()?)?;
         let table = context.host().chess().ok_or(ToolError::Unsupported)?;
         let mut table = table.lock().unwrap_or_else(PoisonError::into_inner);
         let mut game = self.set_up(context, table.take())?;
@@ -101,22 +104,6 @@ impl ToolHandler for Chess {
         *table = Some(game);
         done
     }
-}
-
-/// Só páginas em que ajuda é permitida. O endereço vem da barra do navegador, que fica
-/// acima de qualquer coisa que a página desenhe.
-fn allowed(tree: &UiSnapshot) -> Result<Venue, ToolError> {
-    let fields = tree
-        .nodes
-        .iter()
-        .filter(|node| node.role == Role::TextField);
-    let bar = fields.min_by_key(|node| node.bounds.y);
-    // Com o cursor nela, pode ter um endereço que ainda não foi aberto.
-    let address = bar
-        .filter(|bar| !bar.state.focused)
-        .and_then(|bar| bar.value.as_deref());
-    let venue = address.and_then(Venue::of);
-    venue.ok_or(ToolError::NotFairPlay)
 }
 
 /// Uma olhada na janela. O que a leitura precisa vale só durante `look`.
@@ -203,7 +190,11 @@ impl Chess {
         make(context, game, mv)?;
         // Só conta como jogado quando aparece no tabuleiro.
         let mut played = false;
-        for _ in 0..TRIES * 2 {
+        let glances = match next.status() {
+            Status::Checkmate | Status::Draw => LAST_GLANCES,
+            Status::Playing | Status::Check => OWN_GLANCES,
+        };
+        for _ in 0..glances {
             context.pause_in_front(GLANCE)?;
             match glance(context, |image| game.look_after(image, mv)) {
                 Ok(Change::Played(moves)) if moves.first() == Some(&mv) => {
