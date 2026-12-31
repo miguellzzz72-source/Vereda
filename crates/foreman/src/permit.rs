@@ -353,7 +353,13 @@ fn is_inside(path: &str, folder: &Path) -> bool {
     }
     let clean = |path: &Path| path.to_string_lossy().replace('\\', "/").to_lowercase();
     let own = format!("{}/", clean(folder).trim_end_matches('/'));
-    !path.is_absolute() && !path.has_root() || clean(path).starts_with(&own)
+    // `D:nota.txt` não é absoluto, mas aponta para a pasta atual de outro disco. Vale em
+    // qualquer sistema: um nome assim não tem o que fazer num projeto.
+    let text = clean(path);
+    let mut start = text.chars();
+    let has_drive =
+        start.next().is_some_and(|c| c.is_ascii_alphabetic()) && start.next() == Some(':');
+    !path.is_absolute() && !path.has_root() && !has_drive || text.starts_with(&own)
 }
 
 /// Decide sobre o uso de uma ferramenta do agente.
@@ -486,6 +492,8 @@ mod tests {
             ".git/config",
             ".env",
             "C:\\copia-falsa\\a",
+            "D:nota.txt",
+            "c:nota.txt",
             "/etc/hosts",
         ] {
             assert!(matches!(ask(path), Verdict::Never(_)), "{path}");
