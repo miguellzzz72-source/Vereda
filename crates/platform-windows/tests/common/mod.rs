@@ -131,7 +131,9 @@ unsafe extern "system" fn on_message(
             LRESULT(0)
         }
         WM_MOUSEWHEEL => {
-            WHEEL.fetch_add(1, Ordering::SeqCst);
+            // O Windows pode juntar várias voltas numa mensagem: conta a distância.
+            let turned = ((wparam.0 >> 16) as u16).cast_signed().unsigned_abs();
+            WHEEL.fetch_add(u64::from(turned / 120), Ordering::SeqCst);
             LRESULT(0)
         }
         WM_SLEEP => {
