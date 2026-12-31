@@ -587,13 +587,38 @@ fn substituir_troca_so_um_campo_curto() {
 
     let raw = desktop();
     raw.edit_nodes(APP, |nodes| nodes[0].value = Some("rascunho".into()));
-    run(&raw, ToolName::TypeText, args);
+    // O campo falso ignora o atalho, como os campos antigos do Windows: o texto se junta
+    // ao que havia, e isso não pode passar por troca feita.
+    let done = run(&raw, ToolName::TypeText, args);
+    assert!(!done.evidence.confirms_change(), "{:?}", done.evidence);
+    let send = r#"{"into":"e1","text":"novo","replace":true,"submit":true}"#;
+    let kept = desktop();
+    kept.edit_nodes(APP, |nodes| nodes[0].value = Some("rascunho".into()));
+    let refused = run(&kept, ToolName::TypeText, send);
+    assert!(matches!(refused.error, Some(ToolError::OldTextKept)));
+    // O último envio é o texto: o Enter não saiu.
+    assert!(matches!(
+        inputs(&kept).last(),
+        Some(InputAction::TypeText(_))
+    ));
+
     let sent = inputs(&raw);
     let all: vereda_domain::Hotkey = "ctrl+a".parse().unwrap();
     let [.., InputAction::Press(keys), InputAction::TypeText(text)] = &sent[..] else {
         panic!("esperava selecionar tudo e digitar: {sent:?}");
     };
     assert_eq!((*keys, text.as_str()), (all, "novo"));
+
+    let raw = desktop();
+    raw.edit_nodes(APP, |nodes| nodes[0].value = Some("rascunho".into()));
+    raw.after_each(|desktop, call| {
+        if matches!(call, FakeCall::Input(InputAction::Press(_))) {
+            desktop.edit_nodes(APP, |nodes| nodes[0].value = None);
+        }
+        Ok(())
+    });
+    let done = run(&raw, ToolName::TypeText, args);
+    assert!(done.evidence.confirms_change(), "{:?}", done.evidence);
 
     let raw = desktop();
     raw.edit_nodes(APP, |nodes| nodes[0].value = Some("a".repeat(4_001)));

@@ -120,7 +120,9 @@ fn clica_no_campo_e_digita_acentos_e_emoji() {
     let focused = || value(&desktop).as_deref() == Some("valor inicial");
     assert!(wait_until(LIMIT, focused));
 
-    send(&desktop, &window, &press("ctrl+a"));
+    // O campo daqui é o antigo do Windows, que não conhece Ctrl+A.
+    send(&desktop, &window, &press("home"));
+    send(&desktop, &window, &press("shift+end"));
     let text = "ação 😀 ~^´\"%&+ XyZ";
     send(&desktop, &window, &InputAction::TypeText(text.into()));
     let typed = || value(&desktop).as_deref() == Some(text);

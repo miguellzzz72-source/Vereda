@@ -68,7 +68,7 @@ impl ToolHandler for TypeText {
             Some(field) => typing::value(context, field.0)?,
             None => String::new(),
         };
-        let before = if self.replace {
+        if self.replace {
             // Num documento, "selecionar tudo" levaria junto o que ninguém pediu para apagar.
             if before.chars().count() > REPLACED {
                 return Err(ToolError::TooMuchText);
@@ -76,11 +76,15 @@ impl ToolHandler for TypeText {
             typing::require_focus(context, &field)?;
             let all: Hotkey = "ctrl+a".parse().map_err(|_| ToolError::Unsupported)?;
             context.send(&InputAction::Press(all))?;
-            String::new()
-        } else {
-            before
-        };
+        }
         typing::type_text(context, &field, text)?;
+        if let Some(field) = self.into
+            && self.replace
+            && self.submit
+            && typing::kept(context, field.0, &before, text)?
+        {
+            return Err(ToolError::OldTextKept);
+        }
         if self.submit {
             let enter = Hotkey::new(Modifiers::default(), Key::Enter)
                 .map_err(|_| ToolError::Unsupported)?;
@@ -90,6 +94,7 @@ impl ToolHandler for TypeText {
         Ok(match self.into {
             // Enviar costuma limpar o campo: vazio não quer dizer que falhou.
             Some(_) if self.submit => Outcome::unverified("o campo pode ter sido limpo ao enviar"),
+            Some(field) if self.replace => Outcome::seen(typing::replaced(context, field.0, text)),
             Some(field) => Outcome::seen(typing::evidence(context, field.0, &before, text)),
             None => Outcome::changed(),
         })

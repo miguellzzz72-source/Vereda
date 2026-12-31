@@ -120,6 +120,31 @@ pub(crate) fn value(context: &ToolContext<'_>, field: ElementId) -> Result<Strin
     Ok(value.unwrap_or_default().replace("\r\n", "\n"))
 }
 
+/// Confere se o campo ficou só com o texto novo. Campos antigos do Windows ignoram o
+/// "selecionar tudo": neles, o novo se juntaria ao que já estava lá.
+pub(crate) fn replaced(context: &ToolContext<'_>, field: ElementId, text: &str) -> Evidence {
+    match value(context, field) {
+        Ok(after) => Evidence::ValueObserved {
+            element: field,
+            matches_expected: after.trim_end() == text.trim_end(),
+        },
+        Err(error) => Evidence::Unavailable {
+            reason: error.to_string(),
+        },
+    }
+}
+
+/// `true` se o texto que devia sair continua no campo.
+pub(crate) fn kept(
+    context: &ToolContext<'_>,
+    field: ElementId,
+    before: &str,
+    text: &str,
+) -> Result<bool, ToolError> {
+    let old = before.trim();
+    Ok(!old.is_empty() && !text.contains(old) && value(context, field)?.contains(old))
+}
+
 /// Compara o campo antes e depois. Só afirma o que a comparação prova.
 pub(crate) fn evidence(
     context: &ToolContext<'_>,

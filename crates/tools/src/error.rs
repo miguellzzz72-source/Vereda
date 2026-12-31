@@ -18,6 +18,8 @@ pub enum ToolError {
     NotEditable,
     #[error("o campo tem texto demais para ser substituído de uma vez")]
     TooMuchText,
+    #[error("o texto antigo continua no campo, junto do novo; nada foi enviado")]
+    OldTextKept,
     #[error("o campo não recebeu ou perdeu o foco")]
     FocusMissed,
     #[error("não há retrato da tela para resolver o elemento")]
@@ -52,6 +54,7 @@ impl ToolError {
             | Self::Covered
             | Self::NotEditable
             | Self::TooMuchText
+            | Self::OldTextKept
             | Self::FocusMissed
             | Self::NoSnapshot
             | Self::ElementNotFound
