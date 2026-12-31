@@ -49,6 +49,9 @@ const MAX_SCROLL: u32 = 200;
 /// Quanto o ponteiro fica no alvo antes de voltar. Jogos e alguns menus perguntam onde
 /// ele está um quadro depois do clique.
 const GLANCE: Duration = Duration::from_millis(30);
+/// Quanto esperar o Windows aplicar um movimento que já aceitou. Com programas que
+/// vigiam o mouse, ele pode demorar.
+const LANDING: Duration = Duration::from_millis(400);
 
 /// Ctrl, Alt, Shift e Win, dos dois lados.
 const MODIFIER_CODES: [u16; 8] = [0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0x5B, 0x5C];
@@ -273,10 +276,33 @@ fn give_back(state: &mut State) {
     let Some(loan) = state.loan.take().filter(Loan::is_out) else {
         return;
     };
+    // Se ele não chega, vale o lugar de origem: os envios são aplicados em ordem.
+    let landed = wait_pointer(|now| loan.has_arrived(now));
     std::thread::sleep(GLANCE);
-    let back = pointer().and_then(|now| on_screen(loan.back(now)).ok());
-    if let Some(position) = back.or_else(|| on_screen(loan.home()).ok()) {
-        let _ = dispatch(&[move_to(position)], &mut state.held);
+    let back = pointer().filter(|_| landed).map(|now| loan.back(now));
+    let back = back.filter(|to| on_screen(*to).is_ok());
+    let back = back.unwrap_or_else(|| loan.home());
+    let Ok(position) = on_screen(back) else {
+        return;
+    };
+    if dispatch(&[move_to(position)], &mut state.held).is_ok() {
+        // O próximo gesto anota de onde saiu: a volta precisa ter terminado.
+        let mut trip = Loan::new(loan.last());
+        trip.moved(back);
+        wait_pointer(|now| trip.has_arrived(now));
+    }
+}
+
+fn wait_pointer(there: impl Fn(Point) -> bool) -> bool {
+    let start = Instant::now();
+    loop {
+        if pointer().is_some_and(&there) {
+            return true;
+        }
+        if start.elapsed() > LANDING {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(2));
     }
 }
 

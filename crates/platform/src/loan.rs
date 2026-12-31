@@ -30,6 +30,19 @@ impl Loan {
         self.home
     }
 
+    /// O último lugar a que o gesto levou o ponteiro.
+    pub fn last(&self) -> Point {
+        self.left
+    }
+
+    /// `true` se o ponteiro em `now` já chegou ao alvo.
+    ///
+    /// O sistema pode aplicar o movimento depois de aceitar o envio. Devolver antes disso
+    /// contaria o próprio gesto como movimento da pessoa e erraria o lugar.
+    pub fn has_arrived(&self, now: Point) -> bool {
+        distance(now, self.left) < distance(now, self.home)
+    }
+
     /// Para onde devolver, com o ponteiro agora em `now`.
     pub fn back(&self, now: Point) -> Point {
         let along = |home: i32, left: i32, now: i32| home.saturating_add(now.saturating_sub(left));
@@ -38,6 +51,11 @@ impl Loan {
             y: along(self.home.y, self.left.y, now.y),
         }
     }
+}
+
+fn distance(a: Point, b: Point) -> i64 {
+    let axis = |a: i32, b: i32| (i64::from(a) - i64::from(b)).abs();
+    axis(a.x, b.x) + axis(a.y, b.y)
 }
 
 #[cfg(test)]
@@ -54,6 +72,17 @@ mod tests {
         loan.moved(TARGET);
         assert!(loan.is_out());
         assert_eq!(loan.back(TARGET), HOME);
+    }
+
+    /// Aconteceu de verdade: o ponteiro ainda estava em casa e foi devolvido ao lado.
+    #[test]
+    fn enquanto_o_movimento_nao_chega_nao_ha_o_que_devolver() {
+        let mut loan = Loan::new(HOME);
+        loan.moved(TARGET);
+        assert!(!loan.has_arrived(HOME));
+        assert!(!loan.has_arrived(Point { x: 103, y: 198 }));
+        assert!(loan.has_arrived(TARGET));
+        assert!(loan.has_arrived(Point { x: 907, y: 37 }));
     }
 
     #[test]
