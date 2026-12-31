@@ -71,6 +71,23 @@ fn value(desktop: &WindowsDesktop) -> Option<String> {
         .and_then(|node| node.value)
 }
 
+/// Quem estava na frente e por cima quando algo falhou.
+fn scene(desktop: &WindowsDesktop, window: &TestWindow) -> String {
+    let name = |id: Option<vereda_domain::WindowIdentity>| id.map(|w| w.process_name);
+    let front = desktop.foreground_window().unwrap().map(|w| w.identity);
+    let over = [EDIT, BUTTON].map(|control| {
+        let top = desktop.window_at(window.center_of(control)).unwrap();
+        name(top)
+    });
+    // Só o tamanho do que não é nosso: pode ser da pessoa.
+    let ours = front.as_ref().is_some_and(|w| w.id == window.id());
+    let value = value(desktop).filter(|_| ours);
+    format!(
+        "frente {:?}, por cima {over:?}, campo {value:?}",
+        name(front)
+    )
+}
+
 fn is_down(code: i32) -> bool {
     // SAFETY: só lê o estado do teclado.
     (unsafe { GetAsyncKeyState(code) }) < 0
@@ -106,7 +123,8 @@ fn clica_no_campo_e_digita_acentos_e_emoji() {
     send(&desktop, &window, &press("ctrl+a"));
     let text = "ação 😀 ~^´\"%&+ XyZ";
     send(&desktop, &window, &InputAction::TypeText(text.into()));
-    assert!(wait_until(LIMIT, || value(&desktop).as_deref() == Some(text)));
+    let typed = || value(&desktop).as_deref() == Some(text);
+    assert!(wait_until(LIMIT, typed), "{}", scene(&desktop, &window));
 
     send(&desktop, &window, &press("home"));
     send(&desktop, &window, &press("shift+end"));
@@ -193,7 +211,7 @@ fn arrastar_seleciona_o_texto_e_a_roda_chega_a_janela() {
     };
     send(&desktop, &window, &InputAction::Scroll { at, dx: 0, dy: 3 });
     let scrolled = || WHEEL.load(Ordering::SeqCst) >= before + 3;
-    assert!(wait_until(LIMIT, scrolled));
+    assert!(wait_until(LIMIT, scrolled), "{}", scene(&desktop, &window));
 }
 
 #[test]
